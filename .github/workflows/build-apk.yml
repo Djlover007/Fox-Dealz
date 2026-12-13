@@ -1,0 +1,89 @@
+name: APK bauen und veröffentlichen
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ["README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build-Nummer und Repo in die App schreiben
+        run: |
+          echo "window.APP_BUILD = ${{ github.run_number }};" > www/version.js
+          sed -i "s#__REPO__#${{ github.repository }}#" www/index.html
+
+      - name: Abhängigkeiten installieren
+        run: npm install
+
+      - name: Android-Projekt erzeugen
+        run: |
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#f05a28' --splashBackgroundColor '#0f0d0c' --splashBackgroundColorDark '#0f0d0c'
+          npx cap sync android
+
+      - name: Signierschlüssel holen
+        env:
+          FOX_KEYSTORE_B64: ${{ secrets.FOX_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$FOX_KEYSTORE_B64" ]; then
+            echo "$FOX_KEYSTORE_B64" | base64 -d > android/fox-dealz.keystore
+            echo "Schlüssel aus Secret"
+          else
+            cp fox-dealz.keystore android/fox-dealz.keystore
+            echo "Schlüssel aus Repo"
+          fi
+
+      - name: Eigenen Android-Code, Version und feste Signatur eintragen
+        run: |
+          GRADLE=android/app/build.gradle
+          grep -q "versionCode 1" "$GRADLE" || { echo "versionCode nicht gefunden"; exit 1; }
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" "$GRADLE"
+          sed -i 's/versionName "1.0"/versionName "1.${{ github.run_number }}"/' "$GRADLE"
+          grep -q "^dependencies {" "$GRADLE" || { echo "dependencies nicht gefunden"; exit 1; }
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"/' "$GRADLE"
+          cat signing.gradle >> "$GRADLE"
+          JAVA_DIR=android/app/src/main/java/de/fox/dealz
+          test -f "$JAVA_DIR/MainActivity.java" || { echo "MainActivity nicht gefunden"; exit 1; }
+          cp native/*.java "$JAVA_DIR/"
+          python3 tools/patch_manifest.py android/app/src/main/AndroidManifest.xml
+          grep -n "work-runtime" "$GRADLE"
+          grep -n "MonitorService\|ShopBrowserActivity\|BootReceiver\|SEND" android/app/src/main/AndroidManifest.xml
+
+      - name: APK bauen
+        working-directory: android
+        env:
+          FOX_KS_PASS: ${{ secrets.FOX_KS_PASS }}
+        run: ./gradlew assembleDebug
+
+      - name: APK umbenennen
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Fox-Dealz.apk
+
+      - name: Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Fox Dealz ${{ github.run_number }}
+          files: Fox-Dealz.apk
+
+      - name: APK auch als Artifact ablegen
+        uses: actions/upload-artifact@v4
+        with:
+          name: fox-dealz-apk
+          path: Fox-Dealz.apk

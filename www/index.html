@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fox Dealz</title>
+<style>
+:root{--bg:#f3f1ee;--card:#fff;--text:#1f1a16;--muted:#6f655c;--accent:#f05a28;--fox:#f28c28;--chip:#ebe5de;--ok:#1f9d55;--bad:#d64545;--warn:#c27c0e;--line:#e3dcd3;color-scheme:light}
+html[data-theme=dark]{--bg:#0f0d0c;--card:#1c1815;--text:#f6efe8;--muted:#b3a597;--accent:#ff6a33;--chip:#2c2520;--ok:#3ccf7a;--bad:#ff6b6b;--warn:#f0b03c;--line:#332b25;color-scheme:dark}
+html[data-theme=dark] body{background:radial-gradient(120% 55% at 10% -10%,rgba(240,90,40,.30),transparent 60%),radial-gradient(90% 45% at 110% 0%,rgba(242,140,40,.18),transparent 60%),var(--bg);background-attachment:fixed}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:env(safe-area-inset-top,0px) 0 calc(96px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font-family:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:14px 14px 0}
+.brandbar{display:flex;align-items:center;gap:10px;margin:6px 2px 12px}
+.brandbar .fx{width:42px;height:42px;flex:none}
+.brandbar .fx.spin{animation:wob 1s ease-in-out infinite}
+@keyframes wob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+.brandbar b{font-size:21px;letter-spacing:-.3px;flex:1}
+.brandbar b span{color:var(--accent)}
+.brandbar button{border:0;background:var(--chip);color:var(--text);border-radius:12px;width:42px;height:42px;font-size:18px}
+.upd{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--fox);color:#fff}
+.upd span{flex:1}.upd a{background:#fff;color:var(--fox);padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700}
+.hero{border-radius:26px;padding:20px 18px;color:#fff;background:linear-gradient(135deg,#f05a28,#d63a3a 55%,#8e2bd1);position:relative;overflow:hidden}
+.hero.off{background:linear-gradient(135deg,#5b5450,#3a3431)}
+.hero .big{position:absolute;right:-6px;top:-14px;font-size:96px;opacity:.18;pointer-events:none}
+.hero small{display:block;opacity:.88;font-size:13px}
+.hero h1{font-size:25px;line-height:1.15;margin:6px 0 4px;position:relative}
+.hero p{font-size:14px;opacity:.95;position:relative}
+.stats{display:flex;gap:8px;margin-top:14px;position:relative}
+.stats div{flex:1;background:rgba(255,255,255,.18);border-radius:14px;padding:9px 4px 7px;text-align:center}
+.stats b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;opacity:.92}
+.hero .act{display:flex;gap:8px;margin-top:14px;position:relative}
+.hero .act button{flex:1;border:0;border-radius:14px;padding:12px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;font-size:15px}
+.hero .act button.solid{background:#fff;color:#c2361f}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:14px;font-size:16px;font-weight:600;background:var(--accent);color:#fff;margin-top:10px}
+.btn.light{background:var(--chip);color:var(--text)}
+.btn.small{display:inline-block;width:auto;padding:9px 14px;font-size:14px;margin-top:0}
+h2{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:22px 4px 8px;display:flex;justify-content:space-between;align-items:center}
+h2 button{text-transform:none;letter-spacing:0;border:0;background:none;color:var(--accent);font-size:13px;font-weight:700}
+.pagehead{font-size:22px;margin:4px 4px 2px;font-weight:800}
+.pagesub{font-size:13px;color:var(--muted);margin:0 4px 12px;line-height:1.45}
+.empty{background:var(--card);border-radius:18px;padding:20px;color:var(--muted);font-size:14px;line-height:1.55;text-align:center}
+.empty b{color:var(--text)}
+.warn{background:rgba(214,69,69,.13);color:var(--text);border-radius:14px;padding:12px 14px;font-size:14px;margin-top:10px;display:flex;align-items:center;gap:10px}
+.warn span{flex:1;line-height:1.4}.warn button{border:0;border-radius:10px;padding:8px 12px;background:var(--bad);color:#fff;font-weight:700}
+.card{background:var(--card);border-radius:18px;padding:12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;border-left:5px solid var(--chip);position:relative}
+.card.in{border-left-color:var(--ok)}.card.out{border-left-color:var(--bad)}.card.pre{border-left-color:var(--warn)}.card.paused{opacity:.55}
+.card .im{width:72px;height:72px;border-radius:14px;background:#fff center/contain no-repeat;flex:none;display:flex;align-items:center;justify-content:center;font-size:30px}
+.card .t{flex:1;min-width:0}
+.card .t b.n{display:block;font-size:15px;line-height:1.3;max-height:2.6em;overflow:hidden;margin-top:4px}
+.card .meta{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.4}
+.card .meta.e{color:var(--bad)}
+.card .pr{font-size:20px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.card .pr small{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
+.card .row{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.card .row button{border:0;border-radius:999px;padding:8px 12px;background:var(--chip);color:var(--text);font-size:13px;font-weight:700}
+.card .row button.go{background:var(--accent);color:#fff}
+.card .star{position:absolute;right:10px;top:8px;border:0;background:none;font-size:20px;color:var(--muted);opacity:.5}
+.card .star.on{color:#ffc531;opacity:1}
+.pill{display:inline-block;font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px;background:var(--chip);color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-right:4px}
+.pill.in{background:rgba(31,157,85,.18);color:var(--ok)}.pill.out{background:rgba(214,69,69,.16);color:var(--bad)}.pill.pre{background:rgba(194,124,14,.18);color:var(--warn)}
+.pill.shop{background:var(--accent);color:#fff;text-transform:none}
+.pill.hit{background:#ffd23f;color:#5a4300}
+.fab{position:fixed;right:18px;bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:12;border:0;border-radius:20px;padding:15px 20px;font-size:16px;font-weight:800;background:var(--accent);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 18px rgba(0,0,0,.15)}
+.nav button{flex:1;border:0;background:none;color:var(--muted);font-size:11px;padding:6px 2px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav button i{font-style:normal;font-size:21px;line-height:1.1}
+.nav button.on{color:var(--accent);font-weight:800;background:var(--chip)}
+.sheet{position:fixed;inset:0;background:rgba(10,6,4,.55);display:flex;align-items:flex-end;z-index:20}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:26px 26px 0 0;padding:16px 16px calc(28px + env(safe-area-inset-bottom,0px));max-height:90vh;overflow:auto}
+.shead{display:flex;align-items:center;margin:2px 4px 8px}
+.shead h3{flex:1;font-size:19px}
+.shead button{border:0;background:var(--chip);color:var(--muted);border-radius:10px;width:34px;height:34px;font-size:16px}
+.form{background:var(--card);border-radius:16px;padding:14px;margin-top:10px}
+.form label.l{display:block;font-size:12px;color:var(--muted);margin:10px 2px 0;font-weight:600}
+.form label.l:first-child{margin-top:0}
+.form input,.form select,.form textarea{width:100%;border:0;border-radius:12px;padding:12px;font-size:15px;background:var(--chip);color:var(--text);margin-top:6px;outline:none}
+.form textarea{min-height:110px;resize:vertical;font-size:13px}
+.two{display:flex;gap:8px}.two>*{flex:1;min-width:0}
+.form p.h{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
+.opt{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:13px 14px;margin-top:8px}
+.opt div{flex:1}.opt small{display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:1.35}
+.opt input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.opt select{border:0;border-radius:10px;padding:8px;background:var(--chip);color:var(--text);font-size:14px;max-width:48%}
+.form .opt{background:var(--chip);padding:11px 12px}
+.prev{display:flex;gap:12px;align-items:center;background:var(--chip);border-radius:14px;padding:10px;margin-top:10px}
+.prev .im{width:60px;height:60px;border-radius:12px;background:#fff center/contain no-repeat;flex:none}
+.prev div{flex:1;min-width:0;font-size:13px;line-height:1.4}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
+.chips button{flex:none;border:0;border-radius:999px;padding:8px 14px;font-size:14px;background:var(--card);color:var(--text)}
+.chips button.on{background:var(--accent);color:#fff;font-weight:700}
+.kw{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.kw div{flex:1;min-width:0}.kw b{font-size:15px;word-break:break-word}.kw small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.kw input{width:22px;height:22px;accent-color:var(--accent)}
+.kw button{border:0;background:var(--chip);color:var(--text);border-radius:10px;padding:8px 10px;font-size:13px}
+.feeditem{display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13px;align-items:center}
+.feeditem:last-child{border:0}
+.feeditem .im{width:44px;height:44px;border-radius:10px;background:#fff center/cover no-repeat;flex:none}
+.feeditem div{flex:1;min-width:0;line-height:1.35}
+.feeditem small{color:var(--muted)}
+.feeditem.m{background:rgba(255,210,63,.12);border-radius:10px;padding:9px 6px}
+details.box{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+details.box summary{font-size:15px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+details.box summary::-webkit-details-marker{display:none}
+details.box summary span{flex:1}
+details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.tiles div{background:var(--card);border-radius:16px;padding:12px 14px}
+.tiles small{color:var(--muted);font-size:12px}
+.tiles b{display:block;font-size:20px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.chart{background:var(--card);border-radius:16px;padding:10px;margin-top:10px}
+.chart svg{width:100%;display:block}
+.hrow{display:flex;justify-content:space-between;font-size:13px;padding:7px 2px;border-bottom:1px solid var(--line)}
+.hrow:last-child{border:0}
+.mini{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.mini span{font-size:11px;color:var(--muted);background:var(--chip);border-radius:8px;padding:3px 7px}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:40;background:#222;color:#fff;padding:13px 16px;border-radius:14px;font-size:14px;max-width:528px;margin:0 auto;box-shadow:0 8px 24px rgba(0,0,0,.4);transition:opacity .3s}
+.toast.err{background:#c62828}
+.splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(80% 60% at 50% 35%,#3a1a10,#0f0d0c);color:#fff;transition:opacity .5s}
+.splash svg{width:110px;height:110px;animation:wob 1.2s ease-in-out infinite}
+.splash b{font-size:28px;letter-spacing:-.5px}.splash b span{color:#ff6a33}
+.splash small{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0px));opacity:.7;font-size:13px;letter-spacing:.08em}
+.note{font-size:12px;color:var(--muted);text-align:center;margin:18px 8px;line-height:1.5}
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-top:6px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 4px;font-size:13px;color:var(--muted);font-weight:600}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+</style>
+<script src="version.js"></script>
+</head>
+<body>
+<div class="splash" id="splash">
+  <svg viewBox="0 0 40 40"><path d="M6 6 L15 15 L25 15 L34 6 L33 22 Q30 33 20 35 Q10 33 7 22 Z" fill="#f28c28"/><path d="M12 22 Q20 33 28 22 Q24 29 20 29 Q16 29 12 22 Z" fill="#fff4e8"/><rect x="7" y="17" width="26" height="2" rx="1" fill="#5a3416"/><circle cx="15" cy="19" r="3.4" fill="#5a3416"/><circle cx="25" cy="19" r="3.4" fill="#5a3416"/><circle cx="15" cy="19" r="2.4" fill="#9fdcff"/><circle cx="25" cy="19" r="2.4" fill="#9fdcff"/><circle cx="20" cy="28" r="1.6" fill="#2a1640"/></svg>
+  <b>Fox <span>Dealz</span></b>
+  <small>DESIGN BY MR.FOX</small>
+</div>
+
+<div class="wrap">
+  <div id="upd" class="upd" hidden><span id="updtext">Neue Version verfügbar</span><a id="updlink" href="#">Aktualisieren</a></div>
+  <div class="brandbar">
+    <svg id="foxlogo" class="fx" viewBox="0 0 40 40" aria-hidden="true"><path d="M6 6 L15 15 L25 15 L34 6 L33 22 Q30 33 20 35 Q10 33 7 22 Z" fill="#f28c28"/><path d="M12 22 Q20 33 28 22 Q24 29 20 29 Q16 29 12 22 Z" fill="#fff4e8"/><rect x="7" y="17" width="26" height="2" rx="1" fill="#5a3416"/><circle cx="15" cy="19" r="3.4" fill="#5a3416"/><circle cx="25" cy="19" r="3.4" fill="#5a3416"/><circle cx="15" cy="19" r="2.4" fill="#9fdcff"/><circle cx="25" cy="19" r="2.4" fill="#9fdcff"/><circle cx="20" cy="28" r="1.6" fill="#2a1640"/></svg>
+    <b>Fox <span>Dealz</span></b>
+    <button id="themebtn" aria-label="Hell oder dunkel">🌓</button>
+    <button id="setbtn" aria-label="Einstellungen">⚙️</button>
+  </div>
+
+  <!-- Start -->
+  <section id="pg-home">
+    <section class="hero" id="hero">
+      <div class="big">🏷️</div>
+      <small id="h_last">Noch nicht geprüft</small>
+      <h1 id="h_title">Fox Dealz</h1>
+      <p id="h_sub">Lädt …</p>
+      <div class="stats">
+        <div><b id="s_prod">0</b><span>Produkte</span></div>
+        <div><b id="s_in">0</b><span>Lieferbar</span></div>
+        <div><b id="s_kw">0</b><span>Suchbegriffe</span></div>
+        <div><b id="s_hits">0</b><span>Treffer 24 h</span></div>
+      </div>
+      <div class="act"><button class="solid" id="checkall">🔍 Jetzt prüfen</button><button id="addbtn2">＋ Produkt</button></div>
+    </section>
+    <div id="warns"></div>
+    <h2>Letzte Treffer <button id="clearhits">Leeren</button></h2>
+    <div id="hits"></div>
+  </section>
+
+  <!-- Monitor -->
+  <section id="pg-mon" hidden>
+    <div class="pagehead">Monitor</div>
+    <div class="pagesub">Produkt-Links aus jedem Shop. Fox Dealz meldet sich bei <b>Restock</b>, <b>Zielpreis</b> oder <b>Preissturz</b>. Tipp: In der Shop-App auf „Teilen“ → Fox Dealz.</div>
+    <div class="chips" id="monfilter"></div>
+    <div id="prods"></div>
+  </section>
+
+  <!-- Alarm -->
+  <section id="pg-alarm" hidden>
+    <div class="pagehead">Keyword-Alarm</div>
+    <div class="pagesub">Neue Deals aus mydealz &amp; Co. werden nach deinen Suchbegriffen durchsucht. Mehrere Wörter = alle müssen vorkommen, <b>-wort</b> schließt aus, <b>a|b</b> heißt a oder b.</div>
+    <h2>Suchbegriffe <button id="addkw">＋ Neu</button></h2>
+    <div id="kws"></div>
+    <h2>Deal-Quellen <button id="addfeed">＋ Quelle</button></h2>
+    <div id="feeds"></div>
+  </section>
+
+  <!-- Tracker -->
+  <section id="pg-track" hidden>
+    <div class="pagehead">Sales-Tracker</div>
+    <div class="pagesub">Preisverlauf deiner überwachten Produkte. ⭐ markiert Favoriten.</div>
+    <div class="chips" id="trackfilter"></div>
+    <div id="tracks"></div>
+  </section>
+
+  <!-- Lager -->
+  <section id="pg-stock" hidden>
+    <div class="pagehead">Käufe &amp; Lager</div>
+    <div class="pagesub">Was du gekauft hast, was noch da ist und was du daran verdient hast.</div>
+    <div class="tiles" id="stocktiles"></div>
+    <div class="chips" id="stockfilter"></div>
+    <div id="stock"></div>
+  </section>
+</div>
+
+<button class="fab" id="fab">＋ Produkt</button>
+
+<nav class="nav" id="nav">
+  <button data-pg="home" class="on"><i>🏠</i>Start</button>
+  <button data-pg="mon"><i>📡</i>Monitor</button>
+  <button data-pg="alarm"><i>🔔</i>Alarm</button>
+  <button data-pg="track"><i>📈</i>Tracker</button>
+  <button data-pg="stock"><i>📦</i>Lager</button>
+</nav>
+
+<div class="sheet" id="sheet" hidden><div><div class="shead"><h3 id="sheettitle"></h3><button id="sheetclose">✕</button></div><div id="sheetbody"></div></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+var REPO = "__REPO__";
+var CAP = window.Capacitor;
+var NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+var FD = NATIVE && CAP.registerPlugin ? CAP.registerPlugin("FoxDealz") : null;
+var UPDATE_URL = "";
+
+var S = { products: [], feeds: [], keywords: [], hits: [], feedItems: {}, settings: {}, running: false, status: "", lastRun: 0, service: false };
+var ST = { notifications: true, battery: true };
+var page = "home", monFilter = "alle", trackFilter = "fav", stockFilter = "lager";
+var LAGER = load("fd_lager", []);
+
+function $(id) { return document.getElementById(id); }
+function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function call(m, o, ms) {
+  if (!FD) return Promise.reject(new Error("Nur in der Android-App verfügbar"));
+  var p = FD[m](o || {});
+  if (!ms) return p;
+  return Promise.race([p, new Promise(function (_, r) { setTimeout(function () { r(new Error("dauert zu lange")); }, ms); })]);
+}
+var toastT;
+function toast(t, err) { var e = $("toast"); e.textContent = t; e.className = "toast" + (err ? " err" : ""); e.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { e.hidden = true; }, err ? 5000 : 2600); }
+function money(v) { return v > 0 || v === 0 ? Number(v).toLocaleString("de-DE", { style: "currency", currency: "EUR" }) : "–"; }
+function num(s) { if (s == null) return 0; s = String(s).trim().replace(/\s|€/g, ""); if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, "").replace(",", "."); else s = s.replace(/,/g, ""); var v = parseFloat(s); return isNaN(v) ? 0 : v; }
+function ago(t) {
+  if (!t) return "noch nie";
+  var m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "gerade eben";
+  if (m < 60) return "vor " + m + " Min.";
+  if (m < 1440) return "vor " + Math.round(m / 60) + " Std.";
+  var d = new Date(t); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+}
+function dateStr(t) { var d = new Date(t); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
+function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+function shopName(u) { var h = host(u); var m = { "amazon.de": "Amazon", "mediamarkt.de": "MediaMarkt", "saturn.de": "Saturn", "otto.de": "Otto", "alternate.de": "Alternate", "cyberport.de": "Cyberport", "lidl.de": "Lidl", "kaufland.de": "Kaufland", "ebay.de": "eBay", "galaxus.de": "Galaxus", "notebooksbilliger.de": "NBB", "mydealz.de": "mydealz", "direct.playstation.com": "PS Direct", "store.nintendo.de": "Nintendo", "zalando.de": "Zalando", "aldi-sued.de": "Aldi", "proshop.de": "Proshop", "computeruniverse.net": "CU" }; return m[h] || h.split(".").slice(-2, -1)[0] || h; }
+function availTxt(a) { return { "in": "Lieferbar", out: "Ausverkauft", pre: "Vorbestellbar" }[a] || "Unklar"; }
+function firstUrl(t) { var m = String(t || "").match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ""; }
+function cleanUrl(u) {
+  try {
+    var x = new URL(u), h = x.hostname.replace(/^www\./, "");
+    var asin = (u.match(/\/(?:dp|gp\/product|gp\/aw\/d|product)\/([A-Z0-9]{10})/) || [])[1];
+    if (/^amazon\./.test(h) && asin) return "https://www." + h + "/dp/" + asin;
+    ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ref", "tag", "gclid", "fbclid"].forEach(function (k) { x.searchParams.delete(k); });
+    return x.toString();
+  } catch (e) { return u; }
+}
+
+/* ---------------- Native Daten ---------------- */
+var refreshT;
+function refresh() {
+  if (!FD) { render(); return Promise.resolve(); }
+  return call("getState").then(function (s) { S = s; S.products = S.products || []; S.feeds = S.feeds || []; S.keywords = S.keywords || []; S.hits = S.hits || []; S.feedItems = S.feedItems || {}; S.settings = S.settings || {}; render(); }).catch(function () {});
+}
+function refreshSoon() { clearTimeout(refreshT); refreshT = setTimeout(refresh, 300); }
+function saveProducts() { render(); return call("saveProducts", { list: S.products }).catch(function (e) { toast(e.message, true); }); }
+function saveFeeds() { render(); return call("saveFeeds", { list: S.feeds }).catch(function (e) { toast(e.message, true); }); }
+function saveKeywords() { render(); return call("saveKeywords", { list: S.keywords }).catch(function (e) { toast(e.message, true); }); }
+function saveSettings() { return call("setSettings", { settings: S.settings }).then(refresh).catch(function (e) { toast(e.message, true); }); }
+function status() { return call("status").then(function (r) { ST = r; renderWarns(); }).catch(function () {}); }
+function findP(id) { for (var i = 0; i < S.products.length; i++) if (S.products[i].id === id) return S.products[i]; return null; }
+function open(url, cart) { if (!url) return; if (!FD) { window.open(url, "_blank"); return; } call("openUrl", { url: url, cart: !!cart }); }
+
+/* ---------------- Navigation ---------------- */
+function go(p) {
+  page = p;
+  ["home", "mon", "alarm", "track", "stock"].forEach(function (x) { $("pg-" + x).hidden = x !== p; });
+  [].forEach.call(document.querySelectorAll("#nav button"), function (b) { b.classList.toggle("on", b.dataset.pg === p); });
+  var f = $("fab");
+  f.hidden = p === "track" || p === "home";
+  f.textContent = p === "alarm" ? "＋ Suchbegriff" : p === "stock" ? "＋ Kauf" : "＋ Produkt";
+  render();
+  window.scrollTo(0, 0);
+}
+[].forEach.call(document.querySelectorAll("#nav button"), function (b) { b.onclick = function () { go(b.dataset.pg); }; });
+$("fab").onclick = function () { if (page === "alarm") editKw(null); else if (page === "stock") editStock(null); else addProduct(""); };
+$("addbtn2").onclick = function () { addProduct(""); };
+$("addkw").onclick = function () { editKw(null); };
+$("addfeed").onclick = function () { editFeed(null); };
+$("setbtn").onclick = openSettings;
+$("themebtn").onclick = function () { var t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store("fd_theme", t); };
+document.documentElement.dataset.theme = load("fd_theme", "dark");
+
+/* ---------------- Sheet ---------------- */
+function openSheet(title, html, onopen) { $("sheettitle").textContent = title; $("sheetbody").innerHTML = html; $("sheet").hidden = false; if (onopen) onopen($("sheetbody")); }
+function closeSheet() { $("sheet").hidden = true; $("sheetbody").innerHTML = ""; }
+$("sheetclose").onclick = closeSheet;
+$("sheet").onclick = function (e) { if (e.target === $("sheet")) closeSheet(); };
+
+/* ---------------- Render ---------------- */
+function render() {
+  $("foxlogo").classList.toggle("spin", !!S.running);
+  if (page === "home") renderHome();
+  if (page === "mon") renderMon();
+  if (page === "alarm") renderAlarm();
+  if (page === "track") renderTrack();
+  if (page === "stock") renderStock();
+}
+
+function bgText() {
+  var bg = S.settings.bg || "work";
+  if (bg === "service") return S.service ? "Dauerüberwachung aktiv" : "Dauerüberwachung startet …";
+  if (bg === "work") return "Sparmodus (ca. alle 15 Min.)";
+  return "Nur wenn die App offen ist";
+}
+
+function renderHome() {
+  var inN = S.products.filter(function (p) { return p.avail === "in" || p.avail === "pre"; }).length;
+  var day = Date.now() - 86400000;
+  $("s_prod").textContent = S.products.length;
+  $("s_in").textContent = inN;
+  $("s_kw").textContent = S.keywords.filter(function (k) { return k.on !== false; }).length;
+  $("s_hits").textContent = S.hits.filter(function (h) { return h.t > day; }).length;
+  $("h_last").textContent = S.running ? (S.status || "Prüft gerade …") : "Zuletzt geprüft: " + ago(S.lastRun);
+  $("h_title").textContent = S.running ? "Fuchs schnüffelt …" : S.products.length || S.keywords.length ? "Auf der Jagd nach Deals" : "Los geht's!";
+  $("h_sub").textContent = bgText();
+  $("hero").classList.toggle("off", (S.settings.bg || "work") === "off");
+  $("checkall").disabled = !!S.running;
+  $("checkall").textContent = S.running ? "⏳ Prüft …" : "🔍 Jetzt prüfen";
+  renderWarns();
+  var box = $("hits");
+  if (!S.hits.length) {
+    box.innerHTML = '<div class="empty">Noch keine Treffer.<br><br><b>So geht\'s:</b> Unter <b>Monitor</b> Produkt-Links eintragen (Restock, Zielpreis) oder unter <b>Alarm</b> Suchbegriffe für neue Deals anlegen.</div>';
+    return;
+  }
+  box.innerHTML = S.hits.slice(0, 40).map(function (h, i) {
+    var amz = /amazon\./.test(host(h.url));
+    return '<div class="card"><div class="im" style="' + (h.img ? "background-image:url('" + esc(h.img) + "')" : "") + '">' + (h.img ? "" : h.kind === "feed" ? "🔔" : "🏷️") + '</div><div class="t">' +
+      '<span class="pill hit">' + esc(h.title) + '</span><b class="n">' + esc(h.name) + '</b>' +
+      '<div class="pr">' + (h.price > 0 ? money(h.price) : "") + '<small>' + esc(h.shop || "") + " · " + ago(h.t) + '</small></div>' +
+      '<div class="row"><button class="go" data-o="' + i + '">Öffnen</button>' + (amz ? '<button data-c="' + i + '">🛒 Warenkorb</button>' : "") + '<button data-b="' + i + '">✔ Gekauft</button></div></div></div>';
+  }).join("");
+  bind(box, "[data-o]", function (b) { open(S.hits[b.dataset.o].url); });
+  bind(box, "[data-c]", function (b) { open(S.hits[b.dataset.c].url, true); });
+  bind(box, "[data-b]", function (b) { var h = S.hits[b.dataset.b]; editStock(null, { name: h.name, shop: h.shop, ek: h.price > 0 ? h.price : "", url: h.url }); });
+}
+
+function renderWarns() {
+  var w = [];
+  if (FD && ST.notifications === false) w.push('<div class="warn"><span>🔕 Benachrichtigungen sind aus – Treffer würdest du verpassen.</span><button id="w_n">Erlauben</button></div>');
+  if (FD && ST.battery === false && (S.settings.bg || "work") !== "off") w.push('<div class="warn"><span>🔋 Android darf die Überwachung schlafen legen. Für zuverlässige Alarme Akku-Optimierung ausschalten.</span><button id="w_b">Ändern</button></div>');
+  if (!FD) w.push('<div class="warn"><span>Vorschau im Browser – Überwachung läuft nur in der Android-App.</span></div>');
+  $("warns").innerHTML = w.join("");
+  if ($("w_n")) $("w_n").onclick = function () { call("askNotifications").then(function (r) { ST = r; renderWarns(); }); };
+  if ($("w_b")) $("w_b").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
+}
+
+function bind(root, sel, fn) { [].forEach.call(root.querySelectorAll(sel), function (b) { b.onclick = function (e) { e.stopPropagation(); fn(b, e); }; }); }
+
+function chips(id, list, cur, set) {
+  $(id).innerHTML = list.map(function (x) { return '<button data-v="' + x[0] + '" class="' + (x[0] === cur ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
+  bind($(id), "button", function (b) { set(b.dataset.v); render(); });
+}
+
+function prodCard(p) {
+  var cls = p.on === false ? "paused" : p.avail === "in" ? "in" : p.avail === "out" ? "out" : p.avail === "pre" ? "pre" : "";
+  var amz = /amazon\./.test(host(p.url));
+  var flags = [];
+  if (p.restock !== false) flags.push("Restock");
+  if (p.target > 0) flags.push("Ziel " + money(p.target));
+  if (p.drop) flags.push("Preissturz");
+  if (p.auto) flags.push("Auto-Open");
+  if (p.mode === "browser") flags.push("Browser");
+  var hit = p.target > 0 && p.price > 0 && p.price <= p.target && p.avail !== "out";
+  return '<div class="card ' + cls + '" data-id="' + p.id + '">' +
+    '<button class="star ' + (p.fav ? "on" : "") + '" data-fav="' + p.id + '">★</button>' +
+    '<div class="im" style="' + (p.img ? "background-image:url('" + esc(p.img) + "')" : "") + '">' + (p.img ? "" : "📦") + '</div><div class="t">' +
+    '<span class="pill shop">' + esc(shopName(p.url)) + '</span><span class="pill ' + (p.avail || "") + '">' + availTxt(p.avail) + '</span>' + (hit ? '<span class="pill hit">Ziel erreicht</span>' : "") +
+    '<b class="n">' + esc(p.name || host(p.url)) + '</b>' +
+    '<div class="pr">' + (p.price > 0 ? money(p.price) : "–") + '<small>' + (p.on === false ? "pausiert" : "geprüft " + ago(p.lastCheck)) + '</small></div>' +
+    (p.error ? '<div class="meta e">⚠️ ' + esc(p.error) + '</div>' : "") +
+    '<div class="meta">' + esc(flags.join(" · ")) + '</div>' +
+    '<div class="row"><button class="go" data-o="' + p.id + '">Öffnen</button>' + (amz ? '<button data-c="' + p.id + '">🛒</button>' : "") + '<button data-chk="' + p.id + '">🔄</button><button data-e="' + p.id + '">✏️</button></div></div></div>';
+}
+
+function bindProd(box) {
+  bind(box, "[data-o]", function (b) { open(findP(b.dataset.o).url); });
+  bind(box, "[data-c]", function (b) { open(findP(b.dataset.c).url, true); });
+  bind(box, "[data-e]", function (b) { editProduct(findP(b.dataset.e)); });
+  bind(box, "[data-fav]", function (b) { var p = findP(b.dataset.fav); p.fav = !p.fav; saveProducts(); });
+  bind(box, "[data-chk]", function (b) { checkOne(b.dataset.chk); });
+  bind(box, ".card[data-id]", function (b) { showHistory(findP(b.dataset.id)); });
+}
+
+function checkOne(id) {
+  toast("Prüfe …");
+  call("checkNow", { id: id }, 90000).then(function (s) { S = s; render(); var p = findP(id); if (p) toast(p.error ? "⚠️ " + p.error : (p.name || "Produkt") + ": " + availTxt(p.avail) + (p.price > 0 ? " · " + money(p.price) : ""), !!p.error); }).catch(function (e) { toast(e.message, true); });
+}
+
+function renderMon() {
+  chips("monfilter", [["alle", "Alle (" + S.products.length + ")"], ["in", "Lieferbar"], ["out", "Ausverkauft"], ["fav", "⭐ Favoriten"], ["err", "Probleme"]], monFilter, function (v) { monFilter = v; });
+  var list = S.products.filter(function (p) {
+    if (monFilter === "in") return p.avail === "in" || p.avail === "pre";
+    if (monFilter === "out") return p.avail === "out";
+    if (monFilter === "fav") return p.fav;
+    if (monFilter === "err") return !!p.error;
+    return true;
+  });
+  var box = $("prods");
+  if (!S.products.length) { box.innerHTML = '<div class="empty">Noch keine Produkte.<br><br>Tippe auf <b>＋ Produkt</b> und füge einen Link aus einem beliebigen Shop ein – Amazon, MediaMarkt, Saturn, Otto, PS Direct, Lidl …</div>'; return; }
+  box.innerHTML = list.length ? list.map(prodCard).join("") : '<div class="empty">Nichts in diesem Filter.</div>';
+  bindProd(box);
+}
+
+/* ---------------- Produkt anlegen/bearbeiten ---------------- */
+function prodForm(p) {
+  var modes = [["auto", "Automatisch"], ["browser", "Immer Browser (langsamer)"]];
+  var ivs = [[0, "Standard"], [1, "1 Min."], [2, "2 Min."], [5, "5 Min."], [10, "10 Min."], [30, "30 Min."], [60, "1 Std."]];
+  return '<div class="form">' +
+    '<label class="l">Name</label><input id="f_name" value="' + esc(p.name || "") + '" placeholder="wird automatisch erkannt">' +
+    '<div class="two"><div><label class="l">Zielpreis (€)</label><input id="f_target" inputmode="decimal" value="' + (p.target > 0 ? String(p.target).replace(".", ",") : "") + '" placeholder="z. B. 499"></div>' +
+    '<div><label class="l">Prüfen alle</label><select id="f_every">' + ivs.map(function (x) { return '<option value="' + x[0] + '"' + ((p.every || 0) == x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select></div></div>' +
+    '<div class="opt"><div>Restock melden<small>Wenn es wieder lieferbar oder vorbestellbar ist</small></div><input type="checkbox" id="f_restock"' + (p.restock !== false ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Jeden Preissturz melden<small>Auch ohne Zielpreis</small></div><input type="checkbox" id="f_drop"' + (p.drop ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Auto-Open<small>Bei Treffer sofort öffnen (bei Amazon direkt den Warenkorb), wenn Fox Dealz offen ist. Sonst über die Meldung.</small></div><input type="checkbox" id="f_auto"' + (p.auto ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Warenkorb-Knopf<small>Amazon: Meldung mit „🛒 Warenkorb“</small></div><input type="checkbox" id="f_cart"' + (p.cart !== false ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⭐ Favorit</div><input type="checkbox" id="f_fav"' + (p.fav ? " checked" : "") + '></div>' +
+    '<label class="l">Abruf</label><select id="f_mode">' + modes.map(function (x) { return '<option value="' + x[0] + '"' + ((p.mode || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select>' +
+    '<p class="h">„Immer Browser“ hilft bei Shops, die ihre Seite erst per JavaScript aufbauen.</p></div>';
+}
+function readForm(p) {
+  p.name = $("f_name").value.trim();
+  p.target = num($("f_target").value);
+  p.every = parseInt($("f_every").value, 10) || 0;
+  p.restock = $("f_restock").checked;
+  p.drop = $("f_drop").checked;
+  p.auto = $("f_auto").checked;
+  p.cart = $("f_cart").checked;
+  p.fav = $("f_fav").checked;
+  p.mode = $("f_mode").value;
+  return p;
+}
+
+function addProduct(text) {
+  var url = firstUrl(text) || "";
+  var info = null;
+  openSheet("Produkt überwachen",
+    '<div class="form"><label class="l">Link zum Produkt</label><div class="two"><input id="f_url" type="url" placeholder="https://…" value="' + esc(url) + '" style="flex:3"><button class="btn small" id="f_paste" style="margin-top:6px">📋</button></div>' +
+    '<button class="btn light" id="f_test">🔍 Seite prüfen</button><div id="f_prev"></div></div>' + prodForm({}) +
+    '<button class="btn" id="f_save">Überwachen</button>', function () {
+      $("f_paste").onclick = function () { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { var u = firstUrl(t) || t.trim(); $("f_url").value = u; test(); }).catch(function () { toast("Einfügen nicht erlaubt – lange ins Feld tippen", true); }); };
+      $("f_test").onclick = test;
+      $("f_save").onclick = save;
+      if (url) test();
+    });
+  function test() {
+    var u = firstUrl($("f_url").value) || $("f_url").value.trim();
+    if (!/^https?:\/\//.test(u)) { toast("Bitte einen Link mit https:// einfügen", true); return; }
+    $("f_prev").innerHTML = '<div class="prev"><div>⏳ Lade Seite … (kann bis zu 40 Sek. dauern)</div></div>';
+    call("preview", { url: u, mode: $("f_mode").value }, 90000).then(function (r) {
+      info = r;
+      if (r.url && /amazon\./.test(host(r.url))) $("f_url").value = cleanUrl(r.url);
+      else if (r.url && /amzn\.|a\.co\//.test(u)) $("f_url").value = cleanUrl(r.url);
+      if (r.name && !$("f_name").value) $("f_name").value = r.name;
+      $("f_prev").innerHTML = '<div class="prev"><div class="im" style="' + (r.img ? "background-image:url('" + esc(r.img) + "')" : "") + '"></div><div>' +
+        (r.ok ? '<b>' + esc(r.name || "Produkt") + '</b><br>' + (r.price > 0 ? money(r.price) + " · " : "") + '<span class="pill ' + r.avail + '">' + availTxt(r.avail) + '</span>' :
+          '⚠️ ' + (r.blocked ? "Der Shop blockt den Abruf (Captcha/Bot-Schutz). Öffne ihn einmal im Shop-Browser (⚙️ › Shop-Browser) und versuch es nochmal." : "Preis/Lager nicht erkannt. Du kannst trotzdem speichern – vielleicht klappt es mit „Immer Browser“.")) + '</div></div>';
+    }).catch(function (e) { $("f_prev").innerHTML = '<div class="prev"><div>⚠️ ' + esc(e.message) + '</div></div>'; });
+  }
+  function save() {
+    var u = cleanUrl(firstUrl($("f_url").value) || $("f_url").value.trim());
+    if (!/^https?:\/\//.test(u)) { toast("Link fehlt", true); return; }
+    if (S.products.some(function (p) { return p.url === u; })) { toast("Dieses Produkt wird schon überwacht", true); return; }
+    var p = readForm({ id: uid(), url: u, on: true, added: Date.now() });
+    if (info && info.ok) {
+      p.fresh = true; p.img = info.img || ""; p.price = info.price; p.avail = info.avail; p.currency = info.currency; p.lastCheck = Date.now(); p.lastOk = Date.now(); p.hist = [[Date.now(), info.price, info.avail]];
+      if (!p.name) p.name = info.name;
+    }
+    S.products.unshift(p);
+    saveProducts().then(function () { if (!(info && info.ok) && FD) checkOne(p.id); });
+    closeSheet();
+    toast("🦊 Wird überwacht");
+    if (page !== "mon") go("mon");
+  }
+}
+
+function editProduct(p) {
+  if (!p) return;
+  openSheet("Produkt bearbeiten", '<div class="form"><label class="l">Link</label><input id="f_url" value="' + esc(p.url) + '"></div>' + prodForm(p) +
+    '<div class="opt"><div>Überwachung aktiv</div><input type="checkbox" id="f_on"' + (p.on !== false ? " checked" : "") + '></div>' +
+    '<button class="btn" id="f_save">Speichern</button><div class="two"><button class="btn light" id="f_hist">📈 Verlauf</button><button class="btn light" id="f_buy">✔ Gekauft</button></div>' +
+    '<button class="btn light" id="f_inapp">🌐 Im Shop-Browser öffnen</button><button class="btn light" id="f_del" style="color:var(--bad)">🗑 Löschen</button>', function () {
+      $("f_save").onclick = function () {
+        var u = cleanUrl($("f_url").value.trim());
+        if (u !== p.url) { p.url = u; p.hist = []; p.price = -1; p.avail = "?"; p.fresh = true; }
+        readForm(p); p.on = $("f_on").checked; saveProducts(); closeSheet(); toast("Gespeichert");
+      };
+      $("f_hist").onclick = function () { showHistory(p); };
+      $("f_buy").onclick = function () { editStock(null, { name: p.name, shop: shopName(p.url), ek: p.price > 0 ? p.price : "", url: p.url }); };
+      $("f_inapp").onclick = function () { call("openInApp", { url: p.url }); };
+      $("f_del").onclick = function () { if (!confirm("„" + (p.name || p.url) + "“ löschen?")) return; S.products = S.products.filter(function (x) { return x.id !== p.id; }); saveProducts(); closeSheet(); };
+    });
+}
+
+/* ---------------- Alarm ---------------- */
+function renderAlarm() {
+  var kb = $("kws");
+  kb.innerHTML = S.keywords.length ? S.keywords.map(function (k, i) {
+    var n = S.hits.filter(function (h) { return h.ref === k.id; }).length;
+    var feeds = k.feeds ? k.feeds.split(",").map(function (id) { var f = S.feeds.filter(function (x) { return x.id === id; })[0]; return f ? f.name : id; }).join(", ") : "alle Quellen";
+    return '<div class="kw"><div data-k="' + i + '"><b>' + esc(k.q) + '</b><small>' + (k.max > 0 ? "bis " + money(k.max) + " · " : "") + esc(feeds) + (k.auto ? " · Auto-Open" : "") + " · " + n + ' Treffer</small></div><input type="checkbox" data-t="' + i + '"' + (k.on !== false ? " checked" : "") + '></div>';
+  }).join("") : '<div class="empty">Noch keine Suchbegriffe. Beispiel: <b>ps5 pro -controller</b> oder <b>airpods|galaxy buds</b></div>';
+  bind(kb, "[data-k]", function (b) { editKw(S.keywords[b.dataset.k]); });
+  [].forEach.call(kb.querySelectorAll("[data-t]"), function (c) { c.onchange = function () { S.keywords[c.dataset.t].on = c.checked; saveKeywords(); }; });
+
+  var fb = $("feeds");
+  fb.innerHTML = S.feeds.map(function (f, i) {
+    var items = (S.feedItems || {})[f.id] || [];
+    var st = f.on === false ? "aus" : f.error ? "⚠️ " + f.error : f.lastCheck ? (f.count || items.length) + " Einträge · " + ago(f.lastCheck) : "noch nicht gelesen";
+    return '<details class="box"><summary><span>' + esc(f.name) + '<br><small>' + esc(st) + (f.all ? " · meldet alles" : "") + '</small></span><button class="btn small light" data-fe="' + i + '">✏️</button></summary>' +
+      (items.length ? items.slice(0, 25).map(function (it) {
+        var m = matchKw(it, f.id);
+        return '<div class="feeditem' + (m ? " m" : "") + '" data-l="' + esc(it.link) + '"><div class="im" style="' + (it.img ? "background-image:url('" + esc(it.img) + "')" : "") + '"></div><div>' + (m ? "🔔 " : "") + esc(it.title) + '<br><small>' + (it.price > 0 ? money(it.price) + " · " : "") + esc(it.shop || "") + '</small></div></div>';
+      }).join("") : '<p class="note">Noch keine Einträge geladen.</p>') + '</details>';
+  }).join("");
+  bind(fb, "[data-fe]", function (b, e) { e.preventDefault(); editFeed(S.feeds[b.dataset.fe]); });
+  bind(fb, "[data-l]", function (b) { open(b.dataset.l); });
+}
+
+function wordsMatch(q, hay) {
+  var any = false, parts = String(q || "").toLowerCase().trim().split(/\s+/);
+  for (var i = 0; i < parts.length; i++) {
+    var w = parts[i]; if (!w) continue;
+    if (w[0] === "-" && w.length > 1) { if (hay.indexOf(w.slice(1)) >= 0) return false; continue; }
+    if (!w.split("|").some(function (a) { return a && hay.indexOf(a) >= 0; })) return false;
+    any = true;
+  }
+  return any;
+}
+function matchKw(it, fid) {
+  var hay = ((it.title || "") + " " + (it.shop || "")).toLowerCase();
+  for (var i = 0; i < S.keywords.length; i++) {
+    var k = S.keywords[i];
+    if (k.on === false) continue;
+    if (k.feeds && ("," + k.feeds + ",").indexOf("," + fid + ",") < 0) continue;
+    if (wordsMatch(k.q, k.desc ? hay + " " + (it.desc || "").toLowerCase() : hay) && !(k.max > 0 && it.price > 0 && it.price > k.max)) return k;
+  }
+  return null;
+}
+
+function editKw(k) {
+  var isNew = !k;
+  k = k || { id: uid(), q: "", max: 0, feeds: "", auto: false, on: true, desc: false };
+  var sel = k.feeds ? k.feeds.split(",") : [];
+  openSheet(isNew ? "Neuer Suchbegriff" : "Suchbegriff",
+    '<div class="form"><label class="l">Suchbegriffe</label><input id="k_q" value="' + esc(k.q) + '" placeholder="z. B. ps5 pro -controller">' +
+    '<label class="l">Höchstpreis (€, leer = egal)</label><input id="k_max" inputmode="decimal" value="' + (k.max > 0 ? String(k.max).replace(".", ",") : "") + '">' +
+    '<div class="opt"><div>Auch Beschreibung durchsuchen<small>Mehr Treffer, aber ungenauer</small></div><input type="checkbox" id="k_desc"' + (k.desc ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Auto-Open<small>Deal sofort öffnen, wenn Fox Dealz offen ist</small></div><input type="checkbox" id="k_auto"' + (k.auto ? " checked" : "") + '></div>' +
+    '<label class="l">Nur in diesen Quellen (nichts gewählt = alle)</label>' +
+    S.feeds.map(function (f) { return '<div class="opt"><div>' + esc(f.name) + '</div><input type="checkbox" class="k_f" value="' + esc(f.id) + '"' + (sel.indexOf(f.id) >= 0 ? " checked" : "") + '></div>'; }).join("") +
+    '<p class="h" id="k_test"></p></div><button class="btn" id="k_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="k_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
+      function preview() {
+        var q = $("k_q").value, n = 0, ex = [];
+        Object.keys(S.feedItems || {}).forEach(function (fid) { (S.feedItems[fid] || []).forEach(function (it) { if (wordsMatch(q, ((it.title || "") + " " + (it.shop || "")).toLowerCase())) { n++; if (ex.length < 3) ex.push(it.title); } }); });
+        $("k_test").innerHTML = q.trim() ? "In den zuletzt geladenen Deals: <b>" + n + "</b> Treffer" + (ex.length ? "<br>• " + ex.map(esc).join("<br>• ") : "") : "";
+      }
+      $("k_q").oninput = preview; preview();
+      $("k_save").onclick = function () {
+        k.q = $("k_q").value.trim(); if (!k.q) { toast("Suchbegriff fehlt", true); return; }
+        k.max = num($("k_max").value); k.auto = $("k_auto").checked; k.desc = $("k_desc").checked;
+        k.feeds = [].filter.call(document.querySelectorAll(".k_f"), function (c) { return c.checked; }).map(function (c) { return c.value; }).join(",");
+        if (isNew) S.keywords.unshift(k);
+        saveKeywords(); closeSheet(); toast("🔔 Alarm gespeichert");
+      };
+      if ($("k_del")) $("k_del").onclick = function () { S.keywords = S.keywords.filter(function (x) { return x.id !== k.id; }); saveKeywords(); closeSheet(); };
+    });
+}
+
+function editFeed(f) {
+  var isNew = !f;
+  f = f || { id: uid(), name: "", url: "", on: true, all: false };
+  openSheet(isNew ? "Neue Deal-Quelle" : f.name,
+    '<div class="form"><label class="l">Name</label><input id="d_name" value="' + esc(f.name) + '" placeholder="z. B. mydealz Gaming">' +
+    '<label class="l">RSS-/Atom-Feed</label><input id="d_url" type="url" value="' + esc(f.url) + '" placeholder="https://…/rss">' +
+    '<p class="h">Jede Seite mit RSS-Feed geht, z. B. mydealz-Gruppen, Preisjäger, DealDoktor, Shop-Blogs.</p>' +
+    '<div class="opt"><div>Aktiv</div><input type="checkbox" id="d_on"' + (f.on !== false ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Jeden neuen Deal melden<small>Auch ohne Suchbegriff (kann viele Meldungen geben)</small></div><input type="checkbox" id="d_all"' + (f.all ? " checked" : "") + '></div></div>' +
+    '<button class="btn" id="d_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="d_check">🔄 Jetzt lesen</button><button class="btn light" id="d_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
+      $("d_save").onclick = function () {
+        f.name = $("d_name").value.trim() || host($("d_url").value); f.url = $("d_url").value.trim(); f.on = $("d_on").checked; f.all = $("d_all").checked;
+        if (!/^https?:\/\//.test(f.url)) { toast("Feed-Link fehlt", true); return; }
+        if (isNew) S.feeds.push(f);
+        saveFeeds().then(function () { if (isNew && FD) call("checkNow", { id: f.id }, 90000).then(function (s) { S = s; render(); }); });
+        closeSheet();
+      };
+      if ($("d_check")) $("d_check").onclick = function () { closeSheet(); toast("Lese " + f.name + " …"); call("checkNow", { id: f.id }, 90000).then(function (s) { S = s; render(); toast("Fertig"); }).catch(function (e) { toast(e.message, true); }); };
+      if ($("d_del")) $("d_del").onclick = function () { S.feeds = S.feeds.filter(function (x) { return x.id !== f.id; }); saveFeeds(); closeSheet(); };
+    });
+}
+
+/* ---------------- Tracker ---------------- */
+function histOf(p) { return (p.hist || []).filter(function (h) { return h[1] > 0; }); }
+function spark(p, w, h) {
+  var hs = histOf(p);
+  if (hs.length < 2) return '<svg viewBox="0 0 ' + w + " " + h + '"><text x="0" y="' + (h / 2 + 4) + '" font-size="11" fill="currentColor" opacity=".5">Noch zu wenig Daten</text></svg>';
+  var t0 = hs[0][0], t1 = Math.max(hs[hs.length - 1][0], Date.now()), mn = Infinity, mx = -Infinity;
+  hs.forEach(function (x) { mn = Math.min(mn, x[1]); mx = Math.max(mx, x[1]); });
+  if (mx - mn < 0.01) { mx += 1; mn -= 1; }
+  function X(t) { return (t - t0) / Math.max(1, t1 - t0) * (w - 4) + 2; }
+  function Y(v) { return h - 4 - (v - mn) / (mx - mn) * (h - 8); }
+  var d = "", prev = null;
+  hs.forEach(function (x, i) { var px = X(x[0]), py = Y(x[1]); d += i ? " H" + px.toFixed(1) + " V" + py.toFixed(1) : "M" + px.toFixed(1) + " " + py.toFixed(1); prev = py; });
+  d += " H" + X(t1).toFixed(1);
+  var dots = hs.map(function (x) { return x[2] === "out" ? '<circle cx="' + X(x[0]).toFixed(1) + '" cy="' + Y(x[1]).toFixed(1) + '" r="2.2" fill="#d64545"/>' : ""; }).join("");
+  var tl = p.target > 0 && p.target >= mn && p.target <= mx ? '<line x1="0" x2="' + w + '" y1="' + Y(p.target).toFixed(1) + '" y2="' + Y(p.target).toFixed(1) + '" stroke="#3ccf7a" stroke-dasharray="4 3" stroke-width="1"/>' : "";
+  return '<svg viewBox="0 0 ' + w + " " + h + '">' + tl + '<path d="' + d + '" fill="none" stroke="#ff6a33" stroke-width="2" stroke-linejoin="round"/>' + dots + "</svg>";
+}
+function statsOf(p) {
+  var hs = histOf(p), s = { min: 0, max: 0, avg: 0, n: hs.length };
+  if (!hs.length) return s;
+  s.min = Math.min.apply(null, hs.map(function (x) { return x[1]; }));
+  s.max = Math.max.apply(null, hs.map(function (x) { return x[1]; }));
+  var sum = 0, tw = 0;
+  for (var i = 0; i < hs.length; i++) { var dt = ((hs[i + 1] ? hs[i + 1][0] : Date.now()) - hs[i][0]) || 1; sum += hs[i][1] * dt; tw += dt; }
+  s.avg = sum / tw;
+  return s;
+}
+
+function renderTrack() {
+  chips("trackfilter", [["fav", "⭐ Favoriten"], ["alle", "Alle"], ["low", "Am Tiefstpreis"]], trackFilter, function (v) { trackFilter = v; });
+  var list = S.products.filter(function (p) {
+    if (trackFilter === "fav") return p.fav;
+    if (trackFilter === "low") { var s = statsOf(p); return s.n > 1 && p.price > 0 && p.price <= s.min + 0.001; }
+    return true;
+  });
+  var box = $("tracks");
+  if (!list.length) { box.innerHTML = '<div class="empty">' + (trackFilter === "fav" ? "Noch keine Favoriten. Tippe im Monitor auf den ★ eines Produkts." : "Nichts zu zeigen.") + '</div>'; return; }
+  box.innerHTML = list.map(function (p) {
+    var s = statsOf(p), diff = s.avg > 0 && p.price > 0 ? (p.price - s.avg) / s.avg * 100 : 0;
+    return '<div class="card ' + (p.avail || "") + '" data-id="' + p.id + '"><button class="star ' + (p.fav ? "on" : "") + '" data-fav="' + p.id + '">★</button><div class="t">' +
+      '<span class="pill shop">' + esc(shopName(p.url)) + '</span><b class="n" style="padding-right:24px">' + esc(p.name || host(p.url)) + '</b>' +
+      '<div class="pr">' + (p.price > 0 ? money(p.price) : "–") + (s.n > 1 ? '<small class="' + (diff < -0.5 ? "pos" : diff > 0.5 ? "neg" : "") + '">' + (diff > 0 ? "+" : "") + diff.toFixed(1).replace(".", ",") + " % zum Ø</small>" : "") + '</div>' +
+      '<div style="color:var(--muted);margin-top:6px">' + spark(p, 300, 54) + '</div>' +
+      '<div class="mini"><span>Tief ' + money(s.min) + '</span><span>Hoch ' + money(s.max) + '</span><span>Ø ' + money(s.avg) + '</span><span>' + s.n + ' Punkte</span></div></div></div>';
+  }).join("");
+  bind(box, "[data-fav]", function (b) { var p = findP(b.dataset.fav); p.fav = !p.fav; saveProducts(); });
+  bind(box, ".card[data-id]", function (b) { showHistory(findP(b.dataset.id)); });
+}
+
+function showHistory(p) {
+  if (!p) return;
+  var s = statsOf(p), hs = (p.hist || []).slice().reverse();
+  var rows = [], last = null;
+  hs.forEach(function (h) { var key = h[1] + "|" + h[2]; if (key === last) return; last = key; rows.push(h); });
+  openSheet(p.name || shopName(p.url),
+    '<div class="chart" style="color:var(--muted)">' + spark(p, 340, 140) + '</div>' +
+    '<div class="tiles" style="margin-top:10px"><div><small>Aktuell</small><b>' + money(p.price) + '</b></div><div><small>Tiefstpreis</small><b class="pos">' + money(s.min) + '</b></div><div><small>Höchstpreis</small><b class="neg">' + money(s.max) + '</b></div><div><small>Durchschnitt</small><b>' + money(s.avg) + '</b></div></div>' +
+    '<div class="form">' + (rows.length ? rows.slice(0, 60).map(function (h) { return '<div class="hrow"><span>' + dateStr(h[0]) + '</span><span><span class="pill ' + h[2] + '">' + availTxt(h[2]) + "</span> <b>" + money(h[1]) + "</b></span></div>"; }).join("") : '<p class="h">Noch kein Verlauf.</p>') + '</div>' +
+    '<div class="two"><button class="btn" id="hh_o">Öffnen</button><button class="btn light" id="hh_e">✏️ Bearbeiten</button></div>', function () {
+      $("hh_o").onclick = function () { open(p.url); };
+      $("hh_e").onclick = function () { editProduct(p); };
+    });
+}
+
+/* ---------------- Lager ---------------- */
+var STAT = { bestellt: "Bestellt", da: "Auf Lager", verkauft: "Verkauft", retour: "Retoure" };
+function saveLager() { store("fd_lager", LAGER); render(); }
+function profitOf(x) { return x.status === "verkauft" ? (num(x.vk) - num(x.ek)) * (num(x.qty) || 1) - num(x.fees) : 0; }
+function renderStock() {
+  var spent = 0, stockVal = 0, stockN = 0, rev = 0, prof = 0;
+  LAGER.forEach(function (x) {
+    var q = num(x.qty) || 1;
+    if (x.status !== "retour") spent += num(x.ek) * q;
+    if (x.status === "bestellt" || x.status === "da") { stockVal += num(x.ek) * q; stockN += q; }
+    if (x.status === "verkauft") { rev += num(x.vk) * q; prof += profitOf(x); }
+  });
+  $("stocktiles").innerHTML = '<div><small>Im Lager</small><b>' + stockN + ' Stk.</b></div><div><small>Lagerwert (EK)</small><b>' + money(stockVal) + '</b></div><div><small>Umsatz</small><b>' + money(rev) + '</b></div><div><small>Gewinn</small><b class="' + (prof >= 0 ? "pos" : "neg") + '">' + money(prof) + "</b></div>";
+  chips("stockfilter", [["lager", "Offen"], ["verkauft", "Verkauft"], ["alle", "Alle (" + LAGER.length + ")"], ["csv", "⤴ CSV"]], stockFilter, function (v) { if (v === "csv") { exportCsv(); return; } stockFilter = v; });
+  var list = LAGER.filter(function (x) { return stockFilter === "alle" || (stockFilter === "verkauft" ? x.status === "verkauft" || x.status === "retour" : x.status === "bestellt" || x.status === "da"); });
+  list.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  var box = $("stock");
+  if (!LAGER.length) { box.innerHTML = '<div class="empty">Noch nichts eingetragen.<br><br>Tippe auf <b>＋ Kauf</b> oder bei einem Treffer auf <b>✔ Gekauft</b>.</div>'; return; }
+  box.innerHTML = list.length ? list.map(function (x) {
+    var q = num(x.qty) || 1, pf = profitOf(x);
+    return '<div class="card ' + (x.status === "verkauft" ? "in" : x.status === "retour" ? "out" : x.status === "da" ? "pre" : "") + '" data-s="' + x.id + '"><div class="t">' +
+      '<span class="pill">' + STAT[x.status] + '</span>' + (x.shop ? '<span class="pill shop">' + esc(x.shop) + "</span>" : "") +
+      '<b class="n">' + (q > 1 ? q + "× " : "") + esc(x.name) + '</b>' +
+      '<div class="meta">' + (x.date ? new Date(x.date).toLocaleDateString("de-DE") + " · " : "") + "EK " + money(num(x.ek)) + (x.status === "verkauft" ? " · VK " + money(num(x.vk)) : "") + (x.note ? " · " + esc(x.note) : "") + '</div>' +
+      (x.status === "verkauft" ? '<div class="pr ' + (pf >= 0 ? "pos" : "neg") + '">' + (pf >= 0 ? "+" : "") + money(pf) + "</div>" : "") + "</div></div>";
+  }).join("") : '<div class="empty">Nichts in diesem Filter.</div>';
+  bind(box, "[data-s]", function (b) { editStock(LAGER.filter(function (x) { return x.id === b.dataset.s; })[0]); });
+}
+function editStock(x, pre) {
+  var isNew = !x;
+  x = x || Object.assign({ id: uid(), name: "", shop: "", qty: 1, ek: "", vk: "", fees: "", date: new Date().toISOString().slice(0, 10), status: "bestellt", note: "", url: "" }, pre || {});
+  function v(n) { return n === "" || n == null ? "" : String(n).replace(".", ","); }
+  openSheet(isNew ? "Kauf eintragen" : "Kauf bearbeiten",
+    '<div class="form"><label class="l">Produkt</label><input id="l_name" value="' + esc(x.name) + '">' +
+    '<div class="two"><div><label class="l">Shop</label><input id="l_shop" value="' + esc(x.shop) + '"></div><div><label class="l">Datum</label><input id="l_date" type="date" value="' + esc(x.date) + '"></div></div>' +
+    '<div class="two"><div><label class="l">Anzahl</label><input id="l_qty" inputmode="numeric" value="' + esc(x.qty) + '"></div><div><label class="l">EK je Stück (€)</label><input id="l_ek" inputmode="decimal" value="' + esc(v(x.ek)) + '"></div></div>' +
+    '<label class="l">Status</label><div class="seg" id="l_st">' + Object.keys(STAT).map(function (k) { return '<button data-v="' + k + '" class="' + (x.status === k ? "on" : "") + '">' + STAT[k] + "</button>"; }).join("") + '</div>' +
+    '<div class="two"><div><label class="l">VK je Stück (€)</label><input id="l_vk" inputmode="decimal" value="' + esc(v(x.vk)) + '"></div><div><label class="l">Gebühren/Versand gesamt</label><input id="l_fees" inputmode="decimal" value="' + esc(v(x.fees)) + '"></div></div>' +
+    '<label class="l">Notiz</label><input id="l_note" value="' + esc(x.note) + '" placeholder="z. B. Bestellnr., Käufer, Lagerort"></div>' +
+    '<button class="btn" id="l_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="l_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
+      var st = x.status;
+      bind($("l_st"), "button", function (b) { st = b.dataset.v; [].forEach.call($("l_st").children, function (c) { c.classList.toggle("on", c === b); }); });
+      $("l_save").onclick = function () {
+        x.name = $("l_name").value.trim() || "Ohne Namen"; x.shop = $("l_shop").value.trim(); x.date = $("l_date").value; x.qty = Math.max(1, parseInt($("l_qty").value, 10) || 1);
+        x.ek = num($("l_ek").value); x.vk = num($("l_vk").value); x.fees = num($("l_fees").value); x.note = $("l_note").value.trim(); x.status = st;
+        if (isNew) LAGER.push(x);
+        saveLager(); closeSheet(); toast("📦 Gespeichert");
+        if (isNew && page !== "stock") go("stock");
+      };
+      if ($("l_del")) $("l_del").onclick = function () { if (!confirm("Eintrag löschen?")) return; LAGER = LAGER.filter(function (y) { return y.id !== x.id; }); saveLager(); closeSheet(); };
+    });
+}
+function csvCell(s) { s = String(s == null ? "" : s); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function exportCsv() {
+  var rows = [["Datum", "Produkt", "Shop", "Anzahl", "EK Stück", "VK Stück", "Gebühren", "Status", "Gewinn", "Notiz"]];
+  LAGER.forEach(function (x) { rows.push([x.date, x.name, x.shop, x.qty, String(num(x.ek)).replace(".", ","), String(num(x.vk)).replace(".", ","), String(num(x.fees)).replace(".", ","), STAT[x.status], profitOf(x).toFixed(2).replace(".", ","), x.note]); });
+  var csv = rows.map(function (r) { return r.map(csvCell).join(";"); }).join("\n");
+  if (FD) call("shareText", { text: csv, title: "Fox Dealz Lager (CSV)" }); else { navigator.clipboard && navigator.clipboard.writeText(csv); toast("CSV kopiert"); }
+}
+
+/* ---------------- Einstellungen ---------------- */
+function openSettings() {
+  var s = S.settings || {};
+  var bgs = [["off", "Aus"], ["work", "Sparmodus"], ["service", "Dauerhaft"]];
+  var pm = [[1, "1 Min."], [2, "2 Min."], [3, "3 Min."], [5, "5 Min."], [10, "10 Min."], [15, "15 Min."], [30, "30 Min."], [60, "1 Std."]];
+  function sel(id, list, cur) { return '<select id="' + id + '">' + list.map(function (x) { return '<option value="' + x[0] + '"' + (String(cur) === String(x[0]) ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select>"; }
+  openSheet("Einstellungen",
+    '<div class="form"><label class="l">Überwachung im Hintergrund</label><div class="seg" id="o_bg">' + bgs.map(function (x) { return '<button data-v="' + x[0] + '" class="' + ((s.bg || "work") === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + '</div>' +
+    '<p class="h"><b>Sparmodus:</b> Android weckt die App ca. alle 15 Minuten – schont den Akku.<br><b>Dauerhaft:</b> Kleine Dauer-Meldung, prüft in deinen Abständen unten. Am zuverlässigsten für Drops.</p></div>' +
+    '<div class="opt"><div>Produkte prüfen alle<small>Bei „Dauerhaft“. Zu oft kann Shops nerven.</small></div>' + sel("o_pm", pm, s.prodMin || 5) + '</div>' +
+    '<div class="opt"><div>Deal-Quellen lesen alle</div>' + sel("o_fm", pm, s.feedMin || 2) + '</div>' +
+    '<div class="opt"><div>Ton bei Treffern</div><input type="checkbox" id="o_sound"' + (s.sound !== false ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Browser als Ersatz<small>Wenn ein Shop nichts liefert, im unsichtbaren Browser laden</small></div><input type="checkbox" id="o_bf"' + (s.browserFallback !== false ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Links öffnen mit</div><select id="o_br"><option value="">Standard-Browser</option></select></div>' +
+    '<div class="opt" id="o_amzrow" hidden><div>Amazon-Links in der Amazon-App<small>Warenkorb-Links gehen weiter in den Browser</small></div><input type="checkbox" id="o_amz"' + (s.amazonApp ? " checked" : "") + '></div>' +
+    '<div class="form"><label class="l">Discord-Webhook (optional)</label><input id="o_dc" value="' + esc(s.discord || "") + '" placeholder="https://discord.com/api/webhooks/…"><p class="h">Treffer zusätzlich in deinen Discord-Kanal schicken.</p></div>' +
+    '<button class="btn" id="o_save">Speichern</button>' +
+    '<h2>Werkzeuge</h2>' +
+    '<button class="btn light" id="o_test">🔔 Test-Benachrichtigung</button>' +
+    '<button class="btn light" id="o_dctest">💬 Discord testen</button>' +
+    '<button class="btn light" id="o_bat">🔋 Akku-Optimierung ausschalten</button>' +
+    '<button class="btn light" id="o_shop">🌐 Shop-Browser öffnen</button>' +
+    '<p class="note" style="margin:6px 8px 0">Im Shop-Browser kannst du Cookie-Banner bestätigen, ein Captcha lösen oder dich anmelden – die Überwachung nutzt diese Cookies danach mit.</p>' +
+    '<h2>Daten</h2><div class="two"><button class="btn light" id="o_exp">⤴ Sichern</button><button class="btn light" id="o_imp">⤵ Wiederherstellen</button></div>' +
+    '<h2>App</h2><button class="btn light" id="o_upd">⬆️ App-Update suchen</button>' +
+    '<p class="note">Fox Dealz · Build ' + (window.APP_BUILD || "dev") + '<br>Design by Mr.Fox 🦊</p>', function () {
+      var bg = s.bg || "work";
+      bind($("o_bg"), "button", function (b) { bg = b.dataset.v; [].forEach.call($("o_bg").children, function (c) { c.classList.toggle("on", c === b); }); });
+      if (FD) call("browsers").then(function (r) {
+        $("o_br").innerHTML += (r.list || []).map(function (b) { return '<option value="' + b.pkg + '"' + (s.browser === b.pkg ? " selected" : "") + ">" + esc(b.name) + "</option>"; }).join("");
+        $("o_amzrow").hidden = !r.amazonApp;
+      });
+      $("o_save").onclick = function () {
+        S.settings = Object.assign({}, s, { bg: bg, prodMin: +$("o_pm").value, feedMin: +$("o_fm").value, sound: $("o_sound").checked, browserFallback: $("o_bf").checked, browser: $("o_br").value, amazonApp: $("o_amz").checked, discord: $("o_dc").value.trim() });
+        saveSettings().then(function () { toast("Gespeichert"); status(); });
+        if (bg !== "off") call("askNotifications").catch(function () {});
+        closeSheet();
+      };
+      $("o_test").onclick = function () { call("askNotifications").then(function () { return call("testNotification"); }).then(function (r) { toast(r.shown ? "Gesendet 🦊" : "Benachrichtigungen sind blockiert", !r.shown); }).catch(function (e) { toast(e.message, true); }); };
+      $("o_dctest").onclick = function () { var h = $("o_dc").value.trim(); if (!h) { toast("Webhook fehlt", true); return; } call("testDiscord", { hook: h }).then(function (r) { toast(r.result === "ok" ? "Discord: angekommen ✅" : "Discord: " + r.result, r.result !== "ok"); }); };
+      $("o_bat").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
+      $("o_shop").onclick = function () { var u = prompt("Welche Seite öffnen?", "https://www.amazon.de"); if (u) call("openInApp", { url: u }); };
+      $("o_exp").onclick = exportAll;
+      $("o_imp").onclick = importAll;
+      $("o_upd").onclick = function () { checkUpdate(true); };
+    });
+}
+function exportAll() {
+  var data = JSON.stringify({ app: "fox-dealz", v: 1, products: S.products, feeds: S.feeds, keywords: S.keywords, settings: S.settings, lager: LAGER });
+  if (FD) call("shareText", { text: data, title: "Fox Dealz Sicherung" }); else toast("Nur in der App");
+}
+function importAll() {
+  openSheet("Wiederherstellen", '<div class="form"><label class="l">Sicherung hier einfügen</label><textarea id="i_txt" placeholder="{&quot;app&quot;:&quot;fox-dealz&quot;…}"></textarea><p class="h">Ersetzt Produkte, Suchbegriffe, Quellen und Lager.</p></div><button class="btn" id="i_go">Wiederherstellen</button>', function () {
+    $("i_go").onclick = function () {
+      try {
+        var d = JSON.parse($("i_txt").value);
+        if (d.app !== "fox-dealz") throw new Error("Das ist keine Fox-Dealz-Sicherung");
+        S.products = (d.products || []).map(function (p) { p.fresh = true; return p; }); S.keywords = d.keywords || []; S.feeds = d.feeds || S.feeds; LAGER = d.lager || [];
+        store("fd_lager", LAGER);
+        Promise.all([saveProducts(), saveKeywords(), saveFeeds()]).then(function () { if (d.settings) { S.settings = d.settings; return saveSettings(); } }).then(function () { toast("Wiederhergestellt ✅"); refresh(); });
+        closeSheet();
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+/* ---------------- Update ---------------- */
+function installUpdate() {
+  if (!UPDATE_URL) return;
+  $("updtext").textContent = "Update wird geladen …";
+  call("installUpdate", { url: UPDATE_URL }).then(function (r) {
+    $("updtext").textContent = r && r.needsPermission ? "Bitte „Unbekannte Apps installieren“ erlauben, dann nochmal tippen" : "Installation gestartet";
+  }).catch(function (e) { $("updtext").textContent = e.message; });
+}
+function checkUpdate(manual) {
+  var cur = window.APP_BUILD || 0;
+  if (REPO.indexOf("__") === 0) { if (manual) toast("Entwickler-Version"); return; }
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d) { if (manual) toast("Keine Info zu Updates", true); return; }
+    var n = parseInt(String(d.tag_name || "").replace(/\D/g, ""), 10) || 0;
+    if (n > cur) {
+      var a = (d.assets || []).filter(function (x) { return /\.apk$/.test(x.name); })[0];
+      UPDATE_URL = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk";
+      $("updtext").textContent = "Neue Version " + n + " verfügbar";
+      $("upd").hidden = false;
+      if (manual) { closeSheet(); installUpdate(); }
+    } else if (manual) toast("Du hast die neueste Version ✅");
+  }).catch(function () { if (manual) toast("Keine Verbindung", true); });
+}
+$("updlink").onclick = function (e) { e.preventDefault(); installUpdate(); };
+
+/* ---------------- Start ---------------- */
+$("checkall").onclick = function () {
+  if (!FD) { toast("Nur in der Android-App", true); return; }
+  S.running = true; render();
+  call("checkNow", {}, 600000).then(function (s) { S = s; render(); toast("Fertig geprüft 🦊"); }).catch(function (e) { toast(e.message, true); refresh(); });
+};
+$("clearhits").onclick = function () { if (!S.hits.length || !confirm("Alle Treffer aus der Liste löschen?")) return; call("clearHits").then(refresh); };
+
+function handleShared(t) { if (!t) return; var u = firstUrl(t); if (u) { go("mon"); addProduct(u); } }
+if (FD) {
+  FD.addListener("changed", refreshSoon);
+  FD.addListener("shared", function (e) { handleShared(e.text); });
+  call("getShared").then(function (r) { handleShared(r.text); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { refresh(); status(); } });
+  setInterval(function () { if (!document.hidden) render(); }, 30000);
+}
+refresh().then(status);
+checkUpdate(false);
+setTimeout(function () { var s = $("splash"); s.style.opacity = 0; setTimeout(function () { s.remove(); }, 500); }, 1100);
+go("home");
+</script>
+</body>
+</html>

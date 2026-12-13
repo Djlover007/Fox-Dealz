@@ -1,0 +1,16 @@
+
+android {
+    signingConfigs {
+        fox {
+            storeFile file("../fox-dealz.keystore")
+            storePassword System.getenv("FOX_KS_PASS") ?: "foxdealz123"
+            keyAlias "fox"
+            keyPassword System.getenv("FOX_KS_PASS") ?: "foxdealz123"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fox
+        }
+    }
+}
