@@ -46,8 +46,8 @@ jobs:
             echo "$FOX_KEYSTORE_B64" | base64 -d > android/fox-dealz.keystore
             echo "Schlüssel aus Secret"
           else
-            echo "::error::Secret FOX_KEYSTORE_B64 fehlt. Bitte unter Settings > Secrets and variables > Actions anlegen."
-            exit 1
+            echo "::warning::Secret FOX_KEYSTORE_B64 fehlt – Probe-Build ohne Veröffentlichung"
+            echo "NO_KEY=1" >> "$GITHUB_ENV"
           fi
 
       - name: Eigenen Android-Code, Version und feste Signatur eintragen
@@ -58,7 +58,7 @@ jobs:
           sed -i 's/versionName "1.0"/versionName "1.${{ github.run_number }}"/' "$GRADLE"
           grep -q "^dependencies {" "$GRADLE" || { echo "dependencies nicht gefunden"; exit 1; }
           sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"/' "$GRADLE"
-          cat signing.gradle >> "$GRADLE"
+          [ -n "$NO_KEY" ] || cat signing.gradle >> "$GRADLE"
           JAVA_DIR=android/app/src/main/java/de/fox/dealz
           test -f "$JAVA_DIR/MainActivity.java" || { echo "MainActivity nicht gefunden"; exit 1; }
           cp native/*.java "$JAVA_DIR/"
@@ -76,6 +76,7 @@ jobs:
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Fox-Dealz.apk
 
       - name: Release veröffentlichen
+        if: env.NO_KEY != '1'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
