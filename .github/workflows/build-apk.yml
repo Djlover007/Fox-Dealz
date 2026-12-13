@@ -46,8 +46,8 @@ jobs:
             echo "$FOX_KEYSTORE_B64" | base64 -d > android/fox-dealz.keystore
             echo "Schlüssel aus Secret"
           else
-            cp fox-dealz.keystore android/fox-dealz.keystore
-            echo "Schlüssel aus Repo"
+            echo "::error::Secret FOX_KEYSTORE_B64 fehlt. Bitte unter Settings > Secrets and variables > Actions anlegen."
+            exit 1
           fi
 
       - name: Eigenen Android-Code, Version und feste Signatur eintragen
