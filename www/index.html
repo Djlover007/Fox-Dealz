@@ -224,8 +224,29 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
 <script>
 var REPO = "__REPO__";
 var CAP = window.Capacitor;
-var NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
-var FD = NATIVE && CAP.registerPlugin ? CAP.registerPlugin("FoxDealz") : null;
+var NATIVE = false;
+try { NATIVE = !!(CAP && (CAP.nativePromise || (CAP.isNativePlatform && CAP.isNativePlatform()))); } catch (e) {}
+/* Brücke zum Android-Teil: so wie in den anderen Fox-Apps (Capacitor.Plugins / nativePromise) */
+var FD = null;
+if (NATIVE) {
+  FD = {
+    p: function () { try { return (CAP.Plugins && CAP.Plugins.FoxDealz) || (CAP.registerPlugin ? CAP.registerPlugin("FoxDealz") : null); } catch (e) { return null; } },
+    call: function (m, o) {
+      var P = this.p();
+      if (P && typeof P[m] === "function") return P[m](o);
+      if (CAP.nativePromise) return CAP.nativePromise("FoxDealz", m, o);
+      return Promise.reject(new Error("Android-Schnittstelle fehlt (" + m + ")"));
+    },
+    on: function (ev, fn) {
+      try {
+        var P = this.p();
+        if (P && typeof P.addListener === "function") return P.addListener(ev, fn);
+        if (CAP.nativeCallback) return CAP.nativeCallback("FoxDealz", "addListener", { eventName: ev }, fn);
+        if (CAP.addListener) return CAP.addListener("FoxDealz", ev, fn);
+      } catch (e) {}
+    }
+  };
+}
 var UPDATE_URL = "";
 
 var S = { products: [], feeds: [], keywords: [], hits: [], feedItems: {}, settings: {}, running: false, status: "", lastRun: 0, service: false };
@@ -240,7 +261,7 @@ function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function call(m, o, ms) {
   if (!FD) return Promise.reject(new Error("Nur in der Android-App verfügbar"));
-  var p = FD[m](o || {});
+  var p = FD.call(m, o || {});
   if (!ms) return p;
   return Promise.race([p, new Promise(function (_, r) { setTimeout(function () { r(new Error("dauert zu lange")); }, ms); })]);
 }
@@ -1066,11 +1087,11 @@ $("clearhits").onclick = function () { if (!S.hits.length || !confirm("Alle Tref
 
 function handleShared(t) { if (!t) return; var u = firstUrl(t); if (u) { go("mon"); addProduct(u); } }
 if (FD) {
-  FD.addListener("changed", refreshSoon);
-  FD.addListener("shared", function (e) { handleShared(e.text); });
+  FD.on("changed", refreshSoon);
+  FD.on("shared", function (e) { handleShared(e.text); });
   call("getShared").then(function (r) { handleShared(r.text); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { refresh(); status(); } });
-  setInterval(function () { if (!document.hidden) render(); }, 30000);
+  setInterval(function () { if (!document.hidden) refresh(); }, 20000);
 }
 refresh().then(status);
 checkUpdate(false);
