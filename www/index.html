@@ -145,13 +145,16 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
 .pstools input{flex:1;min-width:0;border:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--card);color:var(--text);outline:none}
 .pstools button{border:0;border-radius:10px;padding:9px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--text);flex:none}
 .pstab{background:var(--card);border-radius:18px;overflow:hidden}
-.pshead,.psrow{display:grid;grid-template-columns:1fr 92px 52px 50px;gap:8px;align-items:center;padding:11px 12px}
+.pshead,.psrow{display:grid;grid-template-columns:minmax(0,1fr) 84px 50px 46px;gap:6px;align-items:center;padding:11px 10px}
+.pshead>div,.psrow>div,.psrow>label{min-width:0}
+.psrow>div:first-child{overflow:hidden}
+.psrow .sw{justify-self:end}
 .pshead{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
 .psrow{border-bottom:1px solid var(--line)}.psrow:last-child{border:0}
 .psrow.off{opacity:.55}
-.psrow b{display:block;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.psrow b{font-size:14px;line-height:1.3;overflow:hidden;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .psrow code{display:block;font-size:10px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace}
-.psrow .pill{margin:0;text-align:center;font-size:10px;padding:4px 6px}
+.psrow .pill{margin:0;text-align:center;font-size:9px;padding:4px 5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .psrow .tm{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .sw{position:relative;width:44px;height:26px;flex:none}
 .sw input{opacity:0;width:0;height:0}
@@ -1178,7 +1181,7 @@ function psdCode(u) {
 function psdPill(a) {
   if (a === "in") return '<span class="pill in">auf Lager</span>';
   if (a === "pre") return '<span class="pill pre">vorbestellbar</span>';
-  if (a === "queue") return '<span class="pill queue">Warteschlange</span>';
+  if (a === "queue") return '<span class="pill queue">Schlange</span>';
   if (a === "out") return '<span class="pill out">ausverkauft</span>';
   return '<span class="pill">unklar</span>';
 }
