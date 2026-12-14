@@ -966,7 +966,7 @@ function openSettings() {
     '<button class="btn light" id="o_shop">🌐 Shop-Browser öffnen</button>' +
     '<p class="note" style="margin:6px 8px 0">Im Shop-Browser kannst du Cookie-Banner bestätigen, ein Captcha lösen oder dich anmelden – die Überwachung nutzt diese Cookies danach mit.</p>' +
     '<h2>Daten</h2><div class="two"><button class="btn light" id="o_exp">⤴ Sichern</button><button class="btn light" id="o_imp">⤵ Wiederherstellen</button></div>' +
-    '<h2>App</h2><button class="btn light" id="o_upd">⬆️ App-Update suchen</button>' +
+    '<h2>App</h2><button class="btn light" id="o_upd">⬆️ App-Update suchen</button><button class="btn light" id="o_updb">🌐 Neueste Version im Browser laden</button>' +
     '<p class="note">Fox Dealz · Build ' + (window.APP_BUILD || "dev") + '<br>Design by Mr.Fox 🦊</p>', function () {
       var bg = s.bg || "work";
       bind($("o_bg"), "button", function (b) { bg = b.dataset.v; [].forEach.call($("o_bg").children, function (c) { c.classList.toggle("on", c === b); }); });
@@ -990,6 +990,7 @@ function openSettings() {
       $("o_exp").onclick = exportAll;
       $("o_imp").onclick = importAll;
       $("o_upd").onclick = function () { checkUpdate(true); };
+      $("o_updb").onclick = function () { open("https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk"); };
     });
 }
 function exportAll() {
@@ -1012,27 +1013,46 @@ function importAll() {
 }
 
 /* ---------------- Update ---------------- */
+var LATEST = 0;
+function updFallback(msg) {
+  $("upd").hidden = false;
+  $("updtext").textContent = msg + " Lade die neue Version über den Browser.";
+  $("updlink").textContent = "Im Browser laden";
+  $("updlink").onclick = function (e) { e.preventDefault(); open(UPDATE_URL || "https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk"); };
+}
 function installUpdate() {
   if (!UPDATE_URL) return;
-  $("updtext").textContent = "Update wird geladen …";
+  $("upd").hidden = false;
+  $("updtext").textContent = "Lade Update … (ca. 6 MB)";
+  $("updlink").textContent = "…";
+  var done = false;
+  var t = setTimeout(function () { if (!done) updFallback("Das dauert ungewöhnlich lange."); }, 90000);
+  if (!FD) { done = true; clearTimeout(t); updFallback(""); return; }
   call("installUpdate", { url: UPDATE_URL }).then(function (r) {
-    $("updtext").textContent = r && r.needsPermission ? "Bitte „Unbekannte Apps installieren“ erlauben, dann nochmal tippen" : "Installation gestartet";
-  }).catch(function (e) { $("updtext").textContent = e.message; });
+    done = true; clearTimeout(t);
+    $("updlink").textContent = "Nochmal";
+        if (r && r.needsPermission) $("updtext").textContent = "Bitte „Dieser Quelle vertrauen“ einschalten, zurück zur App und nochmal tippen.";
+    else $("updtext").textContent = "Installation geöffnet – dort auf „Aktualisieren“ tippen.";
+  }).catch(function (e) { done = true; clearTimeout(t); updFallback((e && e.message ? e.message : "Update fehlgeschlagen") + "."); });
 }
 function checkUpdate(manual) {
   var cur = window.APP_BUILD || 0;
   if (REPO.indexOf("__") === 0) { if (manual) toast("Entwickler-Version"); return; }
-  fetch("https://api.github.com/repos/" + REPO + "/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-    if (!d) { if (manual) toast("Keine Info zu Updates", true); return; }
+  if (manual) toast("Suche Update …");
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d) { if (manual) updFallback("GitHub antwortet gerade nicht."); return; }
     var n = parseInt(String(d.tag_name || "").replace(/\D/g, ""), 10) || 0;
+    LATEST = n;
+    var a = (d.assets || []).filter(function (x) { return /\.apk$/.test(x.name); })[0];
+    UPDATE_URL = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk";
     if (n > cur) {
-      var a = (d.assets || []).filter(function (x) { return /\.apk$/.test(x.name); })[0];
-      UPDATE_URL = a ? a.browser_download_url : "https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk";
-      $("updtext").textContent = "Neue Version " + n + " verfügbar";
+      $("updtext").textContent = "Neue Version " + n + " verfügbar (du hast " + cur + ")";
+      $("updlink").textContent = "Aktualisieren";
+      $("updlink").onclick = function (e) { e.preventDefault(); installUpdate(); };
       $("upd").hidden = false;
       if (manual) { closeSheet(); installUpdate(); }
-    } else if (manual) toast("Du hast die neueste Version ✅");
-  }).catch(function () { if (manual) toast("Keine Verbindung", true); });
+    } else if (manual) toast("Du hast die neueste Version (" + cur + ") ✅");
+  }).catch(function () { if (manual) updFallback("Keine Verbindung zu GitHub."); });
 }
 $("updlink").onclick = function (e) { e.preventDefault(); installUpdate(); };
 

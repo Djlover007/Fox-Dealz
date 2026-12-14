@@ -380,6 +380,7 @@ public class DealzPlugin extends Plugin {
                     con.setInstanceFollowRedirects(false);
                     con.setConnectTimeout(20000);
                     con.setReadTimeout(60000);
+                    con.setRequestProperty("User-Agent", "FoxDealz-Update");
                     int code = con.getResponseCode();
                     if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
                         next = new URL(new URL(next), con.getHeaderField("Location")).toString();
@@ -389,16 +390,26 @@ public class DealzPlugin extends Plugin {
                     if (code != 200) throw new Exception("HTTP " + code);
                     break;
                 }
+                if (apk.exists()) apk.delete();
                 try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
                     byte[] buf = new byte[65536];
                     int n;
                     while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
                 }
+                if (apk.length() < 1_000_000) throw new Exception("Download unvollständig (" + apk.length() / 1024 + " KB)");
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
                 Intent install = new Intent(Intent.ACTION_VIEW);
                 install.setDataAndType(uri, "application/vnd.android.package-archive");
                 install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(install);
+                android.app.Activity act = getActivity();
+                if (act != null) act.runOnUiThread(() -> {
+                    try {
+                        act.startActivity(install);
+                    } catch (Exception ex) {
+                        getContext().startActivity(install);
+                    }
+                });
+                else getContext().startActivity(install);
                 JSObject r = new JSObject();
                 r.put("started", true);
                 call.resolve(r);
