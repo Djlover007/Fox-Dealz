@@ -38,8 +38,25 @@ public class CheckWorker extends Worker {
 
     @NonNull
     @Override
+    public androidx.work.ForegroundInfo getForegroundInfo() {
+        Checker.channels(getApplicationContext());
+        android.app.Notification n = new androidx.core.app.NotificationCompat.Builder(getApplicationContext(), MonitorService.CH)
+            .setSmallIcon(android.R.drawable.ic_popup_sync).setContentTitle("🦊 Fox Dealz prüft …").build();
+        if (android.os.Build.VERSION.SDK_INT >= 34) return new androidx.work.ForegroundInfo(4712, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        return new androidx.work.ForegroundInfo(4712, n);
+    }
+
+    @NonNull
+    @Override
     public Result doWork() {
         Context c = getApplicationContext();
+        if (getInputData().getBoolean("force", false)) {
+            try {
+                Checker.run(c, true, null);
+            } catch (Exception ignored) {
+            }
+            return Result.success();
+        }
         String bg = Checker.settings(c).optString("bg", "work");
         if ("off".equals(bg)) return Result.success();
         // Läuft der Dauer-Dienst, nur nachsehen, ob er noch lebt

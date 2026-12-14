@@ -33,8 +33,13 @@ public class Checker {
     static final String PREFS = "fox-dealz";
     static final String CH_HIT = "treffer";
     static final String CH_QUIET = "treffer-leise";
+    static final String CH_ALARM = "alarm-laut";
+    static final int ALARM_ID = 999;
     static final Object LOCK = new Object();
     static final Object LOCK_SAVE = new Object();
+    /** Werte, die die Überwachung misst (die App überschreibt sie beim Speichern nicht). */
+    public static final String[] MEASURED = { "price", "currency", "avail", "rawAvail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert", "log", "note",
+        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast" };
 
     /** Wird aufgerufen, wenn sich Daten geändert haben (App aktualisiert dann die Anzeige). */
     public static volatile Runnable onChange;
@@ -188,6 +193,10 @@ public class Checker {
             } finally {
                 running = false;
                 if (status.startsWith("Prüfe") || status.startsWith("Lese")) status = "";
+                try {
+                    DealzWidget.updateAll(c);
+                } catch (Throwable ignored) {
+                }
                 if (wl != null && wl.isHeld()) wl.release();
                 changed();
             }
@@ -213,7 +222,7 @@ public class Checker {
             if (o != null && p.optString("id").equals(o.optString("id"))) {
                 try {
                     // Einstellungen aus der App behalten, Messwerte vom Durchlauf übernehmen
-                    for (String k : new String[] { "price", "currency", "avail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert" })
+                    for (String k : MEASURED)
                         if (p.has(k)) o.put(k, p.get(k));
                         else o.remove(k);
                     if (o.optString("name").isEmpty()) o.put("name", p.optString("name"));
@@ -248,27 +257,32 @@ public class Checker {
     // ---------------- Produkt ----------------
 
     public static ShopParser.Info fetchInfo(Context c, String url, String mode, boolean browserFallback) {
+        return fetchInfo(c, url, mode, browserFallback, "");
+    }
+
+    public static ShopParser.Info fetchInfo(Context c, String url, String mode, boolean browserFallback, String variant) {
         ShopParser.Info info = null;
         String err = null;
         String finalUrl = url;
         boolean amazon = ShopParser.host(url).contains("amazon.");
         if (!"browser".equals(mode)) {
             Fetcher.Page pg = Fetcher.http(url, amazon);
-            info = ShopParser.parse(pg.body, pg.url.isEmpty() ? url : pg.url);
             finalUrl = pg.url.isEmpty() ? url : pg.url;
+            info = ShopParser.parse(pg.body, finalUrl, variant);
             if (pg.error != null && !info.useful()) err = pg.error;
             if (amazon && !info.useful() && !info.blocked) {
                 Fetcher.Page m = Fetcher.http(url, false);
-                ShopParser.Info i2 = ShopParser.parse(m.body, url);
+                ShopParser.Info i2 = ShopParser.parse(m.body, url, variant);
                 if (i2.useful()) info = i2;
             }
         }
         if ((info == null || !info.useful()) && ("browser".equals(mode) || browserFallback)) {
             Fetcher.Page pg = Fetcher.browser(c, url, 5000, 35000);
-            ShopParser.Info i2 = ShopParser.parse(pg.body, url);
+            ShopParser.Info i2 = ShopParser.parse(pg.body, pg.url.isEmpty() ? url : pg.url, variant);
             if (i2.useful() || info == null) {
                 info = i2;
                 info.how = (info.how.isEmpty() ? "seite" : info.how) + "+browser";
+                if (!pg.url.isEmpty()) finalUrl = pg.url;
             }
             if (pg.error != null && !i2.useful()) err = pg.error;
         }
@@ -282,18 +296,35 @@ public class Checker {
         return "in".equals(a) || "pre".equals(a);
     }
 
+    static void log(JSONObject p, boolean ok, String how, String msg, double price, String av) {
+        try {
+            JSONArray l = p.optJSONArray("log");
+            if (l == null) l = new JSONArray();
+            l.put(new JSONArray().put(System.currentTimeMillis()).put(ok ? 1 : 0).put(how == null ? "" : how).put(msg == null ? "" : msg).put(price).put(av == null ? "" : av));
+            while (l.length() > 15) l.remove(0);
+            p.put("log", l);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static String lc(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT);
+    }
+
     static void checkProduct(Context c, JSONObject p, JSONObject s) {
         try {
             long now = System.currentTimeMillis();
             p.put("lastCheck", now);
             String url = p.optString("url");
-            ShopParser.Info info = fetchInfo(c, url, p.optString("mode", "auto"), s.optBoolean("browserFallback", true));
+            boolean amazon = ShopParser.host(url).contains("amazon.");
+            ShopParser.Info info = fetchInfo(c, url, p.optString("mode", "auto"), s.optBoolean("browserFallback", true), p.optString("variant", ""));
             if (!info.useful()) {
                 String why = info.how.startsWith("fehler:") ? info.how.substring(7) : "";
                 if (why.equals("blockiert")) why = "Shop blockt den Abruf (Captcha/Bot-Schutz)";
                 else if (why.equals("nichts")) why = "Preis und Lager nicht gefunden";
                 p.put("error", why);
                 p.put("fails", p.optInt("fails") + 1);
+                log(p, false, info.how, why, -1, "");
                 return;
             }
             p.put("error", "");
@@ -302,16 +333,34 @@ public class Checker {
             p.put("how", info.how);
             if (p.optString("name").isEmpty() && !info.name.isEmpty()) p.put("name", info.name);
             if (p.optString("img").isEmpty() && !info.img.isEmpty()) p.put("img", info.img);
+            p.put("seller", info.seller);
+            p.put("shipper", info.shipper);
+            p.put("variantFound", info.variant);
 
             double prevPrice = p.optDouble("price", -1);
             String prevAvail = p.optString("avail", "");
             double price = info.price > 0 ? info.price : prevPrice;
             String av = info.avail;
+            String note = "";
+            if (amazon && avail(av)) {
+                boolean bySeller = lc(info.seller).contains("amazon");
+                boolean byShip = lc(info.shipper).contains("amazon") || bySeller;
+                if (p.optBoolean("amzOnly", false) && !info.seller.isEmpty() && !bySeller) {
+                    av = "out";
+                    note = "Nur Drittanbieter: " + info.seller;
+                } else if (p.optBoolean("fba", false) && !info.shipper.isEmpty() && !byShip) {
+                    av = "out";
+                    note = "Kein Versand durch Amazon (" + info.shipper + ")";
+                }
+            }
+            if ("nicht gefunden".equals(info.variant)) note = "Variante „" + p.optString("variant") + "“ nicht gefunden";
+            p.put("note", note);
+            p.put("rawAvail", info.avail);
             p.put("price", price);
             p.put("currency", info.currency);
             p.put("avail", av);
+            log(p, true, info.how, note, price, av);
 
-            // Preisverlauf: neuer Punkt bei Änderung, sonst höchstens alle 6 Stunden
             JSONArray hist = p.optJSONArray("hist");
             if (hist == null) hist = new JSONArray();
             JSONArray last = hist.length() > 0 ? hist.optJSONArray(hist.length() - 1) : null;
@@ -322,42 +371,134 @@ public class Checker {
             }
             p.put("hist", hist);
 
-            // Treffer?
             StringBuilder why = new StringBuilder();
             String kind = "";
             boolean isAvail = avail(av);
-            if (p.optBoolean("restock", true) && "out".equals(prevAvail) && isAvail) {
+            if ("queue".equals(av) && !"queue".equals(prevAvail) && p.optBoolean("restock", true)) {
+                why.append("Warteschlange offen! ");
+                kind = "queue";
+            }
+            if (p.optBoolean("restock", true) && ("out".equals(prevAvail) || "queue".equals(prevAvail)) && isAvail) {
                 why.append("pre".equals(av) ? "Vorbestellbar! " : "Wieder lieferbar! ");
                 kind = "restock";
             }
             double target = p.optDouble("target", 0);
-            if (target > 0 && price > 0 && price <= target + 0.001 && !"out".equals(av)) {
-                boolean before = prevPrice > 0 && prevPrice <= target + 0.001 && !"out".equals(prevAvail) && !prevAvail.isEmpty();
+            if (target > 0 && price > 0 && price <= target + 0.001 && isAvail) {
+                boolean before = prevPrice > 0 && prevPrice <= target + 0.001 && avail(prevAvail);
                 if (!before) {
                     why.append("Zielpreis erreicht! ");
                     if (kind.isEmpty()) kind = "price";
                 }
             }
-            if (p.optBoolean("drop", false) && prevPrice > 0 && price > 0 && price < prevPrice - 0.009 && !"out".equals(av)) {
+            if (p.optBoolean("drop", false) && prevPrice > 0 && price > 0 && price < prevPrice - 0.009 && isAvail) {
                 why.append("Preis gesunken (vorher ").append(money(prevPrice)).append(") ");
                 if (kind.isEmpty()) kind = "drop";
             }
             if (why.length() > 0) {
                 p.put("lastAlert", now);
-                String title = why.toString().trim();
                 String name = p.optString("name", ShopParser.host(url));
-                String text = name + (price > 0 ? " – " + money(price) : "");
-                boolean cart = p.optBoolean("cart", true);
-                addHit(c, kind, title, name, url, price, ShopParser.host(url), p.optString("img"), p.optString("id"));
-                notifyHit(c, title, text, url, cart, s);
-                discord(s, "🦊 **" + title + "**\n" + text + "\n" + url);
-                if (p.optBoolean("auto", false) && appVisible) openLink(c, url, cart);
+                alert(c, s, kind, why.toString().trim(), name, name + (price > 0 ? " – " + money(price) : ""), url, price, ShopParser.host(url), p.optString("img"),
+                    p.optString("id"), p.optBoolean("cart", true), p.optBoolean("loud", false), p.optBoolean("fav", false), p.optBoolean("auto", false));
             }
+
+            if (amazon && p.optBoolean("eu", false)) euCompare(c, p, s);
+            if (amazon && p.optBoolean("wh", false)) warehouse(c, p, s);
         } catch (Exception e) {
             try {
                 p.put("error", "Fehler: " + e.getMessage());
+                log(p, false, "fehler", e.getMessage(), -1, "");
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    static final String[] EU = { "amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.nl" };
+    static final String[] EU_NAME = { "🇩🇪 DE", "🇫🇷 FR", "🇮🇹 IT", "🇪🇸 ES", "🇳🇱 NL" };
+
+    static long slowEvery(JSONObject s) {
+        return Math.max(30, s.optInt("prodMin", 5)) * 60_000L;
+    }
+
+    /** Dasselbe Produkt auf Amazon in anderen EU-Ländern prüfen und das günstigste melden. */
+    static void euCompare(Context c, JSONObject p, JSONObject s) throws Exception {
+        long now = System.currentTimeMillis();
+        if (now - p.optLong("euLast", 0) < slowEvery(s) - 15_000) return;
+        p.put("euLast", now);
+        String asin = ShopParser.asin(p.optString("url"));
+        if (asin.isEmpty()) return;
+        String own = ShopParser.host(p.optString("url"));
+        JSONObject eu = new JSONObject();
+        double best = -1;
+        String bestC = "";
+        for (int i = 0; i < EU.length; i++) {
+            ShopParser.Info in;
+            if (EU[i].equals(own)) {
+                in = new ShopParser.Info();
+                in.price = p.optDouble("price", -1);
+                in.avail = p.optString("avail");
+                in.seller = p.optString("seller");
+            } else {
+                Fetcher.Page pg = Fetcher.http("https://www." + EU[i] + "/dp/" + asin, true);
+                in = ShopParser.parse(pg.body, pg.url.isEmpty() ? "https://www." + EU[i] : pg.url);
+                ShopParser.amazonSeller(pg.body, in);
+                Thread.sleep(1200);
+            }
+            if (p.optBoolean("amzOnly", false) && avail(in.avail) && !in.seller.isEmpty() && !lc(in.seller).contains("amazon")) in.avail = "out";
+            eu.put(EU[i], new JSONObject().put("n", EU_NAME[i]).put("p", in.price).put("a", in.blocked ? "?" : in.avail).put("s", in.seller));
+            if (avail(in.avail) && in.price > 0 && (best < 0 || in.price < best)) {
+                best = in.price;
+                bestC = EU[i];
+            }
+        }
+        p.put("eu_p", eu);
+        String prevBest = p.optString("euBest", "");
+        double prevBestP = p.optDouble("euBestP", -1);
+        p.put("euBest", bestC);
+        p.put("euBestP", best);
+        double base = avail(p.optString("avail")) ? p.optDouble("price", -1) : -1;
+        double pct = p.optDouble("euPct", 5);
+        double target = p.optDouble("target", 0);
+        boolean cheaper = !bestC.isEmpty() && !bestC.equals(own) && (base <= 0 || best <= base * (1 - pct / 100.0)) && (target <= 0 || best <= target + 0.001);
+        boolean isNew = !bestC.equals(prevBest) || prevBestP <= 0 || best < prevBestP - 0.009;
+        if (cheaper && isNew) {
+            int idx = java.util.Arrays.asList(EU).indexOf(bestC);
+            String name = p.optString("name");
+            String link = "https://www." + bestC + "/dp/" + asin;
+            alert(c, s, "eu", "Günstiger in " + EU_NAME[idx] + "!", name, name + " – " + money(best) + (base > 0 ? " (hier " + money(base) + ")" : ""), link, best, bestC,
+                p.optString("img"), p.optString("id"), true, p.optBoolean("loud", false), p.optBoolean("fav", false), false);
+        }
+    }
+
+    /** Amazon Warehouse / Gebraucht: günstigstes Angebot aus der Angebotsliste. */
+    static void warehouse(Context c, JSONObject p, JSONObject s) throws Exception {
+        long now = System.currentTimeMillis();
+        if (now - p.optLong("whLast", 0) < slowEvery(s) - 15_000) return;
+        p.put("whLast", now);
+        String asin = ShopParser.asin(p.optString("url"));
+        String host = ShopParser.host(p.optString("url"));
+        if (asin.isEmpty()) return;
+        String filters = java.net.URLEncoder.encode("{\"all\":true,\"usedLikeNew\":true,\"usedVeryGood\":true,\"usedGood\":true,\"usedAcceptable\":true}", "UTF-8");
+        Fetcher.Page pg = Fetcher.http("https://www." + host + "/gp/aod/ajax/?asin=" + asin + "&pc=dp&isonlyrenderofferlist=true&pageno=1&filters=" + filters, true);
+        JSONObject best = WarehouseParser.best(pg.body);
+        if (best == null) {
+            Fetcher.Page pg2 = Fetcher.http("https://www." + host + "/gp/offer-listing/" + asin + "/?f_used=true", true);
+            best = WarehouseParser.best(pg2.body);
+        }
+        double prev = p.optDouble("whPrice", -1);
+        if (best == null) {
+            p.put("whPrice", -1);
+            p.put("whCond", "");
+            return;
+        }
+        double wp = best.optDouble("price", -1);
+        p.put("whPrice", wp);
+        p.put("whCond", best.optString("cond"));
+        p.put("whSeller", best.optString("seller"));
+        double max = p.optDouble("whMax", 0);
+        if (wp > 0 && (max <= 0 || wp <= max + 0.001) && (prev <= 0 || wp < prev - 0.009)) {
+            String name = p.optString("name");
+            alert(c, s, "warehouse", "Gebraucht/Warehouse: " + money(wp), name, name + " – " + best.optString("cond") + " · " + best.optString("seller"),
+                "https://www." + host + "/dp/" + asin + "?aod=1", wp, host, p.optString("img"), p.optString("id"), false, p.optBoolean("loud", false), p.optBoolean("fav", false), false);
         }
     }
 
@@ -367,18 +508,19 @@ public class Checker {
         try {
             f.put("lastCheck", System.currentTimeMillis());
             String url = f.optString("url");
-            Fetcher.Page pg = Fetcher.http(url, false);
-            JSONArray items = FeedParser.parse(pg.body);
-            if (items.length() == 0 && s.optBoolean("browserFallback", true)) {
-                Fetcher.Page b = Fetcher.browser(c, url, 1500, 25000);
-                JSONArray i2 = FeedParser.parse(b.body);
+            boolean page = "page".equals(f.optString("type"));
+            Fetcher.Page pg = Fetcher.http(url, ShopParser.host(url).contains("amazon."));
+            JSONArray items = page ? FeedParser.fromPage(pg.body, pg.url.isEmpty() ? url : pg.url) : FeedParser.parse(pg.body);
+            if (items.length() == 0 && (page || s.optBoolean("browserFallback", true))) {
+                Fetcher.Page b = Fetcher.browser(c, url, page ? 6000 : 1500, 30000);
+                JSONArray i2 = page ? FeedParser.fromPage(b.body, url) : FeedParser.parse(b.body);
                 if (i2.length() > 0) {
                     items = i2;
                     pg = b;
                 }
             }
             if (items.length() == 0) {
-                f.put("error", pg.error != null ? pg.error : "Keine Einträge gefunden");
+                f.put("error", pg.error != null ? pg.error : page ? "Keine Produkte auf der Seite erkannt" : "Keine Einträge gefunden");
                 return;
             }
             f.put("error", "");
@@ -401,18 +543,17 @@ public class Checker {
                 seenArr.put(g);
                 if (first) continue; // beim ersten Lesen nicht alles auf einmal melden
                 JSONObject kw = match(keywords, it, fid);
-                boolean all = f.optBoolean("all", false);
+                boolean all = f.optBoolean("all", page);
                 if (kw == null && !all) continue;
                 if (alerts >= 8) continue;
                 alerts++;
-                String title = kw != null ? "🔔 " + kw.optString("q") : "🆕 " + f.optString("name");
+                String title = kw != null ? "🔔 " + kw.optString("q") : (page ? "🆕 Neu bei " : "🆕 ") + f.optString("name");
                 double price = it.optDouble("price", -1);
                 String text = it.optString("title") + (price > 0 ? " – " + money(price) : "");
                 String link = it.optString("link");
-                addHit(c, "feed", title, it.optString("title"), link, price, it.optString("shop").isEmpty() ? f.optString("name") : it.optString("shop"), it.optString("img"), kw != null ? kw.optString("id") : fid);
-                notifyHit(c, title, text, link, false, s);
-                discord(s, "🦊 **" + title + "**\n" + text + "\n" + link);
-                if (kw != null && kw.optBoolean("auto", false) && appVisible) openLink(c, link, false);
+                alert(c, s, "feed", title, it.optString("title"), text, link, price, it.optString("shop").isEmpty() ? f.optString("name") : it.optString("shop"), it.optString("img"),
+                    kw != null ? kw.optString("id") : fid, false, kw != null ? kw.optBoolean("loud", false) : f.optBoolean("loud", false),
+                    kw != null ? kw.optBoolean("important", false) : f.optBoolean("important", false), kw != null && kw.optBoolean("auto", false));
             }
             if (seenArr != null) {
                 while (seenArr.length() > 800) seenArr.remove(0);
@@ -429,6 +570,39 @@ public class Checker {
                 f.put("error", "Fehler: " + e.getMessage());
             } catch (Exception ignored) {
             }
+        }
+    }
+
+    // ---------------- Melden ----------------
+
+    /** Ruhezeit: zwischen quietFrom und quietTo nur wichtige Treffer melden. */
+    public static boolean quietNow(JSONObject s) {
+        if (s == null || !s.optBoolean("quietOn", false)) return false;
+        int from = mins(s.optString("quietFrom", "22:00")), to = mins(s.optString("quietTo", "07:00"));
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int now = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+        if (from == to) return false;
+        return from < to ? now >= from && now < to : now >= from || now < to;
+    }
+
+    static int mins(String hhmm) {
+        try {
+            String[] a = hhmm.split(":");
+            return Integer.parseInt(a[0].trim()) * 60 + Integer.parseInt(a[1].trim());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    static void alert(Context c, JSONObject s, String kind, String title, String name, String text, String url, double price, String shop, String img, String ref,
+                      boolean cart, boolean loud, boolean important, boolean auto) {
+        boolean quiet = quietNow(s) && !important;
+        addHit(c, kind, title, name, url, price, shop, img, ref, quiet);
+        if (!quiet) {
+            if (loud) notifyAlarm(c, title, text, url, cart);
+            else notifyHit(c, title, text, url, cart, s);
+            discord(s, "🦊 **" + title + "**\n" + text + "\n" + url);
+            if (auto && appVisible) openLink(c, url, cart);
         }
     }
 
@@ -474,6 +648,10 @@ public class Checker {
     // ---------------- Treffer, Meldungen, Öffnen ----------------
 
     static void addHit(Context c, String kind, String title, String name, String url, double price, String shop, String img, String ref) {
+        addHit(c, kind, title, name, url, price, shop, img, ref, false);
+    }
+
+    static void addHit(Context c, String kind, String title, String name, String url, double price, String shop, String img, String ref, boolean quiet) {
         try {
             JSONArray hits = arr(c, "hits");
             JSONObject h = new JSONObject();
@@ -486,6 +664,7 @@ public class Checker {
             h.put("shop", shop);
             h.put("img", img);
             h.put("ref", ref);
+            if (quiet) h.put("quiet", true);
             JSONArray out = new JSONArray();
             out.put(h);
             for (int i = 0; i < hits.length() && out.length() < 200; i++) out.put(hits.opt(i));
@@ -513,6 +692,15 @@ public class Checker {
         if (nm.getNotificationChannel(CH_QUIET) == null) {
             NotificationChannel ch = new NotificationChannel(CH_QUIET, "Treffer (leise)", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setSound(null, null);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(CH_ALARM) == null) {
+            NotificationChannel ch = new NotificationChannel(CH_ALARM, "Lauter Alarm", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Klingelt wie ein Wecker, bis du reagierst");
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[] { 0, 800, 400, 800, 400, 800 });
+            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
         }
         if (nm.getNotificationChannel(MonitorService.CH) == null) {
@@ -555,6 +743,53 @@ public class Checker {
             return false;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** Lauter Alarm: Vollbild (wenn erlaubt) und Ton, der sich wiederholt, bis du reagierst. */
+    public static boolean notifyAlarm(Context c, String title, String text, String url, boolean cart) {
+        try {
+            channels(c);
+            if (!notificationsAllowed(c)) return false;
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            Intent full = new Intent(c, AlarmActivity.class);
+            full.putExtra("title", title).putExtra("text", text).putExtra("url", url).putExtra("cart", cart);
+            full.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(c, 4242, full, flags);
+            NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_ALARM)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("⏰ " + title)
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setColor(0xFFF05A28)
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(3 * 60_000L);
+            Intent open = linkIntent(c, url, false);
+            if (open != null) b.addAction(0, "Öffnen", PendingIntent.getActivity(c, 4243, open, flags));
+            android.app.Notification n = b.build();
+            n.flags |= android.app.Notification.FLAG_INSISTENT;
+            NotificationManagerCompat.from(c).notify(ALARM_ID, n);
+            if (appVisible) {
+                try {
+                    c.startActivity(full);
+                } catch (Exception ignored) {
+                }
+            }
+            return true;
+        } catch (Exception e) {
+            return notifyHit(c, title, text, url, cart, null);
+        }
+    }
+
+    public static void stopAlarm(Context c) {
+        try {
+            NotificationManagerCompat.from(c).cancel(ALARM_ID);
+        } catch (Exception ignored) {
         }
     }
 

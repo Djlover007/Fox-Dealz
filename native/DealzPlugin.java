@@ -103,7 +103,7 @@ public class DealzPlugin extends Plugin {
         resolveJson(call, Checker.state(getContext()));
     }
 
-    static final String[] MEASURED = { "price", "currency", "avail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert" };
+    static final String[] MEASURED = Checker.MEASURED;
 
     /** Speichert die Produktliste aus der App; Messwerte (Preisverlauf usw.) bleiben aus dem Speicher erhalten. */
     @PluginMethod
@@ -287,6 +287,8 @@ public class DealzPlugin extends Plugin {
         }
         r.put("battery", battery);
         r.put("service", MonitorService.isOn);
+        r.put("fullScreen", fullScreenOk(getContext()));
+        r.put("rechnung", getContext().getPackageManager().getLaunchIntentForPackage(RECHNUNG_PKG) != null);
         call.resolve(r);
     }
 
@@ -406,5 +408,135 @@ public class DealzPlugin extends Plugin {
                 if (con != null) con.disconnect();
             }
         }).start();
+    }
+
+    // ---------------- Neu: Fehlersuche, Drucken, Fox Rechnung, Alarm ----------------
+
+    /** Lädt die Seite frisch und teilt sie als HTML-Datei (zum Schicken an Claude). */
+    @PluginMethod
+    public void debugPage(PluginCall call) {
+        String url = call.getString("url", "");
+        String mode = call.getString("mode", "auto");
+        String note = call.getString("note", "");
+        new Thread(() -> {
+            try {
+                boolean amazon = ShopParser.host(url).contains("amazon.");
+                Fetcher.Page pg = "browser".equals(mode) ? Fetcher.browser(getContext(), url, 5000, 35000) : Fetcher.http(url, amazon);
+                ShopParser.Info info = ShopParser.parse(pg.body, url);
+                if (!info.useful() && !pg.browser) {
+                    Fetcher.Page b = Fetcher.browser(getContext(), url, 5000, 35000);
+                    if (b.body.length() > 500) {
+                        pg = b;
+                        info = ShopParser.parse(b.body, url);
+                    }
+                }
+                File dir = new File(getContext().getCacheDir(), "debug");
+                dir.mkdirs();
+                String host = ShopParser.host(url).replaceAll("[^a-z0-9.-]", "");
+                File f = new File(dir, "FoxDealz-" + (host.isEmpty() ? "seite" : host) + ".html");
+                String head = "<!-- Fox Dealz Fehlersuche\nURL: " + url + "\nEndadresse: " + pg.url + "\nHTTP: " + pg.code + (pg.browser ? " (Browser)" : "") + "\nFehler: " + pg.error
+                    + "\nErkannt: " + info.toJson().toString().replace("--", "- -") + "\nNotiz: " + note.replace("--", "- -") + "\n-->\n";
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write((head + pg.body).getBytes("UTF-8"));
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                Intent sh = new Intent(Intent.ACTION_SEND);
+                sh.setType("text/html");
+                sh.putExtra(Intent.EXTRA_STREAM, uri);
+                sh.putExtra(Intent.EXTRA_TEXT, "Fox Dealz erkennt diese Seite nicht richtig: " + url + (note.isEmpty() ? "" : "\n" + note));
+                sh.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent ch = Intent.createChooser(sh, "Seite an Claude schicken");
+                ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                getContext().startActivity(ch);
+                JSObject r = new JSObject();
+                r.put("size", f.length());
+                r.put("info", JSObject.fromJSONObject(info.toJson()));
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("Fehler: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private android.webkit.WebView printView;
+
+    /** HTML als PDF speichern/drucken (Android-Druckdialog → „Als PDF speichern“). */
+    @PluginMethod
+    public void printHtml(PluginCall call) {
+        String html = call.getString("html", "");
+        String name = call.getString("name", "Fox Dealz Bericht");
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.webkit.WebView wv = new android.webkit.WebView(getActivity());
+                printView = wv;
+                wv.setWebViewClient(new android.webkit.WebViewClient() {
+                    @Override
+                    public void onPageFinished(android.webkit.WebView view, String u) {
+                        android.print.PrintManager pm = (android.print.PrintManager) getActivity().getSystemService(android.content.Context.PRINT_SERVICE);
+                        pm.print(name, view.createPrintDocumentAdapter(name), new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+                        call.resolve();
+                    }
+                });
+                wv.loadDataWithBaseURL("https://fox.dealz/", html, "text/html", "UTF-8", null);
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        });
+    }
+
+    static final String RECHNUNG_PKG = "de.foxrechnung.app";
+
+    /** Verkauf als Rechnungsentwurf an Fox Rechnung schicken. */
+    @PluginMethod
+    public void sendToRechnung(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            if (getContext().getPackageManager().getLaunchIntentForPackage(RECHNUNG_PKG) == null) {
+                r.put("installed", false);
+                call.resolve(r);
+                return;
+            }
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setClassName(RECHNUNG_PKG, RECHNUNG_PKG + ".MainActivity");
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, "FOXDEALZ:" + call.getString("json", "{}"));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            r.put("installed", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Fox Rechnung ließ sich nicht öffnen: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void testAlarm(PluginCall call) {
+        boolean ok = Checker.notifyAlarm(getContext(), "Test-Alarm", "So klingt der laute Alarm 🦊", "https://www.amazon.de", false);
+        JSObject r = new JSObject();
+        r.put("shown", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void askFullScreen(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                Intent i = new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:" + getContext().getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            }
+        } catch (Exception e) {
+            openNotificationSettings();
+        }
+        call.resolve();
+    }
+
+    static boolean fullScreenOk(android.content.Context c) {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        try {
+            return c.getSystemService(android.app.NotificationManager.class).canUseFullScreenIntent();
+        } catch (Exception e) {
+            return true;
+        }
     }
 }

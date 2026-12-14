@@ -62,9 +62,10 @@ jobs:
           JAVA_DIR=android/app/src/main/java/de/fox/dealz
           test -f "$JAVA_DIR/MainActivity.java" || { echo "MainActivity nicht gefunden"; exit 1; }
           cp native/*.java "$JAVA_DIR/"
+          cp -r native/res/. android/app/src/main/res/
           python3 tools/patch_manifest.py android/app/src/main/AndroidManifest.xml
           grep -n "work-runtime" "$GRADLE"
-          grep -n "MonitorService\|ShopBrowserActivity\|BootReceiver\|SEND" android/app/src/main/AndroidManifest.xml
+          grep -n "MonitorService\|ShopBrowserActivity\|BootReceiver\|AlarmActivity\|DealzWidget\|SEND" android/app/src/main/AndroidManifest.xml
 
       - name: APK bauen
         working-directory: android

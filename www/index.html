@@ -127,6 +127,11 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
 .note{font-size:12px;color:var(--muted);text-align:center;margin:18px 8px;line-height:1.5}
 .seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-top:6px}
 .seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 4px;font-size:13px;color:var(--muted);font-weight:600}
+.pill.queue{background:rgba(142,43,209,.2);color:#b97cff}
+.sub{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 2px}
+.thumb{width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:#fff;margin-top:8px}
+.logrow{font-size:12px;padding:6px 2px;border-bottom:1px solid var(--line);display:flex;gap:8px}
+.logrow:last-child{border:0}.logrow b{flex:none}
 .seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
 </style>
 <script src="version.js"></script>
@@ -254,7 +259,8 @@ function ago(t) {
 function dateStr(t) { var d = new Date(t); return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" }) + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); }
 function host(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
 function shopName(u) { var h = host(u); var m = { "amazon.de": "Amazon", "mediamarkt.de": "MediaMarkt", "saturn.de": "Saturn", "otto.de": "Otto", "alternate.de": "Alternate", "cyberport.de": "Cyberport", "lidl.de": "Lidl", "kaufland.de": "Kaufland", "ebay.de": "eBay", "galaxus.de": "Galaxus", "notebooksbilliger.de": "NBB", "mydealz.de": "mydealz", "direct.playstation.com": "PS Direct", "store.nintendo.de": "Nintendo", "zalando.de": "Zalando", "aldi-sued.de": "Aldi", "proshop.de": "Proshop", "computeruniverse.net": "CU" }; return m[h] || h.split(".").slice(-2, -1)[0] || h; }
-function availTxt(a) { return { "in": "Lieferbar", out: "Ausverkauft", pre: "Vorbestellbar" }[a] || "Unklar"; }
+function availTxt(a) { return { "in": "Lieferbar", out: "Ausverkauft", pre: "Vorbestellbar", queue: "Warteschlange" }[a] || "Unklar"; }
+function isAmz(u) { return /(^|\.)amazon\./.test(host(u)); }
 function firstUrl(t) { var m = String(t || "").match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ""; }
 function cleanUrl(u) {
   try {
@@ -346,7 +352,7 @@ function renderHome() {
   box.innerHTML = S.hits.slice(0, 40).map(function (h, i) {
     var amz = /amazon\./.test(host(h.url));
     return '<div class="card"><div class="im" style="' + (h.img ? "background-image:url('" + esc(h.img) + "')" : "") + '">' + (h.img ? "" : h.kind === "feed" ? "🔔" : "🏷️") + '</div><div class="t">' +
-      '<span class="pill hit">' + esc(h.title) + '</span><b class="n">' + esc(h.name) + '</b>' +
+      '<span class="pill hit">' + esc(h.title) + '</span>' + (h.quiet ? '<span class="pill">🌙 Ruhezeit</span>' : "") + '<b class="n">' + esc(h.name) + '</b>' +
       '<div class="pr">' + (h.price > 0 ? money(h.price) : "") + '<small>' + esc(h.shop || "") + " · " + ago(h.t) + '</small></div>' +
       '<div class="row"><button class="go" data-o="' + i + '">Öffnen</button>' + (amz ? '<button data-c="' + i + '">🛒 Warenkorb</button>' : "") + '<button data-b="' + i + '">✔ Gekauft</button></div></div></div>';
   }).join("");
@@ -359,9 +365,12 @@ function renderWarns() {
   var w = [];
   if (FD && ST.notifications === false) w.push('<div class="warn"><span>🔕 Benachrichtigungen sind aus – Treffer würdest du verpassen.</span><button id="w_n">Erlauben</button></div>');
   if (FD && ST.battery === false && (S.settings.bg || "work") !== "off") w.push('<div class="warn"><span>🔋 Android darf die Überwachung schlafen legen. Für zuverlässige Alarme Akku-Optimierung ausschalten.</span><button id="w_b">Ändern</button></div>');
+  var anyLoud = S.products.some(function (p) { return p.loud; }) || S.keywords.some(function (k) { return k.loud; }) || S.feeds.some(function (f) { return f.loud; });
+  if (FD && anyLoud && ST.fullScreen === false) w.push('<div class="warn"><span>⏰ Für den lauten Alarm im Vollbild braucht Fox Dealz die Erlaubnis „Vollbild-Benachrichtigungen“.</span><button id="w_f">Erlauben</button></div>');
   if (!FD) w.push('<div class="warn"><span>Vorschau im Browser – Überwachung läuft nur in der Android-App.</span></div>');
   $("warns").innerHTML = w.join("");
   if ($("w_n")) $("w_n").onclick = function () { call("askNotifications").then(function (r) { ST = r; renderWarns(); }); };
+  if ($("w_f")) $("w_f").onclick = function () { call("askFullScreen").then(function () { setTimeout(status, 1500); }); };
   if ($("w_b")) $("w_b").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
 }
 
@@ -373,7 +382,7 @@ function chips(id, list, cur, set) {
 }
 
 function prodCard(p) {
-  var cls = p.on === false ? "paused" : p.avail === "in" ? "in" : p.avail === "out" ? "out" : p.avail === "pre" ? "pre" : "";
+  var cls = p.on === false ? "paused" : p.avail === "in" ? "in" : p.avail === "out" ? "out" : p.avail === "pre" || p.avail === "queue" ? "pre" : "";
   var amz = /amazon\./.test(host(p.url));
   var flags = [];
   if (p.restock !== false) flags.push("Restock");
@@ -381,6 +390,12 @@ function prodCard(p) {
   if (p.drop) flags.push("Preissturz");
   if (p.auto) flags.push("Auto-Open");
   if (p.mode === "browser") flags.push("Browser");
+  if (p.variant) flags.push("Variante „" + p.variant + "“");
+  if (p.amzOnly) flags.push("nur Amazon");
+  if (p.fba) flags.push("Versand Amazon");
+  if (p.eu) flags.push("EU-Vergleich");
+  if (p.wh) flags.push("Warehouse");
+  if (p.loud) flags.push("⏰ laut");
   var hit = p.target > 0 && p.price > 0 && p.price <= p.target && p.avail !== "out";
   return '<div class="card ' + cls + '" data-id="' + p.id + '">' +
     '<button class="star ' + (p.fav ? "on" : "") + '" data-fav="' + p.id + '">★</button>' +
@@ -389,6 +404,10 @@ function prodCard(p) {
     '<b class="n">' + esc(p.name || host(p.url)) + '</b>' +
     '<div class="pr">' + (p.price > 0 ? money(p.price) : "–") + '<small>' + (p.on === false ? "pausiert" : "geprüft " + ago(p.lastCheck)) + '</small></div>' +
     (p.error ? '<div class="meta e">⚠️ ' + esc(p.error) + '</div>' : "") +
+    (p.note ? '<div class="meta e">ℹ️ ' + esc(p.note) + '</div>' : "") +
+    (isAmz(p.url) && p.seller ? '<div class="meta">Verkauf: ' + esc(p.seller) + (p.shipper && p.shipper !== p.seller ? " · Versand: " + esc(p.shipper) : "") + '</div>' : "") +
+    (p.eu && p.euBestP > 0 ? '<div class="meta">🇪🇺 Günstigstes Land: <b>' + esc(euName(p.euBest)) + " " + money(p.euBestP) + '</b></div>' : "") +
+    (p.wh && p.whPrice > 0 ? '<div class="meta">♻️ Gebraucht ab <b>' + money(p.whPrice) + "</b> " + esc(p.whCond || "") + '</div>' : "") +
     '<div class="meta">' + esc(flags.join(" · ")) + '</div>' +
     '<div class="row"><button class="go" data-o="' + p.id + '">Öffnen</button>' + (amz ? '<button data-c="' + p.id + '">🛒</button>' : "") + '<button data-chk="' + p.id + '">🔄</button><button data-e="' + p.id + '">✏️</button></div></div></div>';
 }
@@ -434,7 +453,18 @@ function prodForm(p) {
     '<div class="opt"><div>Jeden Preissturz melden<small>Auch ohne Zielpreis</small></div><input type="checkbox" id="f_drop"' + (p.drop ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Auto-Open<small>Bei Treffer sofort öffnen (bei Amazon direkt den Warenkorb), wenn Fox Dealz offen ist. Sonst über die Meldung.</small></div><input type="checkbox" id="f_auto"' + (p.auto ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Warenkorb-Knopf<small>Amazon: Meldung mit „🛒 Warenkorb“</small></div><input type="checkbox" id="f_cart"' + (p.cart !== false ? " checked" : "") + '></div>' +
-    '<div class="opt"><div>⭐ Favorit</div><input type="checkbox" id="f_fav"' + (p.fav ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⭐ Favorit<small>Wird auch in der Ruhezeit gemeldet</small></div><input type="checkbox" id="f_fav"' + (p.fav ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⏰ Lauter Alarm<small>Klingelt wie ein Wecker, auch auf dem Sperrbildschirm</small></div><input type="checkbox" id="f_loud"' + (p.loud ? " checked" : "") + '></div>' +
+    '<label class="l">Variante (optional)</label><input id="f_variant" value="' + esc(p.variant || "") + '" placeholder="z. B. 2 TB, schwarz, 44">' +
+    '<div id="f_varlist"></div>' +
+    '<div id="f_amz"' + (isAmz(p.url || "") ? "" : " hidden") + '><div class="sub">Amazon</div>' +
+    '<div class="opt"><div>Nur wenn Amazon verkauft<small>Händler-Angebote zählen als „nicht lieferbar“</small></div><input type="checkbox" id="f_amzOnly"' + (p.amzOnly ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>Nur mit Versand durch Amazon</div><input type="checkbox" id="f_fba"' + (p.fba ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>🇪🇺 EU-Vergleich<small>DE, FR, IT, ES, NL – meldet, wenn ein Land günstiger ist</small></div><input type="checkbox" id="f_eu"' + (p.eu ? " checked" : "") + '></div>' +
+    '<div class="two"><div><label class="l">… mind. günstiger (%)</label><input id="f_euPct" inputmode="decimal" value="' + (p.euPct != null ? p.euPct : 5) + '"></div>' +
+    '<div><label class="l">Warehouse bis (€)</label><input id="f_whMax" inputmode="decimal" value="' + (p.whMax > 0 ? String(p.whMax).replace(".", ",") : "") + '" placeholder="egal"></div></div>' +
+    '<div class="opt"><div>♻️ Amazon Warehouse / Gebraucht<small>Meldet günstige gebrauchte Angebote</small></div><input type="checkbox" id="f_wh"' + (p.wh ? " checked" : "") + '></div>' +
+    '<p class="h">EU-Vergleich und Warehouse prüfen höchstens alle 30 Minuten, damit Amazon nicht blockt.</p></div>' +
     '<label class="l">Abruf</label><select id="f_mode">' + modes.map(function (x) { return '<option value="' + x[0] + '"' + ((p.mode || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select>' +
     '<p class="h">„Immer Browser“ hilft bei Shops, die ihre Seite erst per JavaScript aufbauen.</p></div>';
 }
@@ -448,6 +478,14 @@ function readForm(p) {
   p.cart = $("f_cart").checked;
   p.fav = $("f_fav").checked;
   p.mode = $("f_mode").value;
+  p.loud = $("f_loud").checked;
+  p.variant = $("f_variant").value.trim();
+  p.amzOnly = $("f_amzOnly").checked;
+  p.fba = $("f_fba").checked;
+  p.eu = $("f_eu").checked;
+  p.euPct = num($("f_euPct").value) || 5;
+  p.wh = $("f_wh").checked;
+  p.whMax = num($("f_whMax").value);
   return p;
 }
 
@@ -460,6 +498,7 @@ function addProduct(text) {
     '<button class="btn" id="f_save">Überwachen</button>', function () {
       $("f_paste").onclick = function () { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { var u = firstUrl(t) || t.trim(); $("f_url").value = u; test(); }).catch(function () { toast("Einfügen nicht erlaubt – lange ins Feld tippen", true); }); };
       $("f_test").onclick = test;
+      $("f_url").oninput = function () { $("f_amz").hidden = !isAmz($("f_url").value); };
       $("f_save").onclick = save;
       if (url) test();
     });
@@ -472,8 +511,10 @@ function addProduct(text) {
       if (r.url && /amazon\./.test(host(r.url))) $("f_url").value = cleanUrl(r.url);
       else if (r.url && /amzn\.|a\.co\//.test(u)) $("f_url").value = cleanUrl(r.url);
       if (r.name && !$("f_name").value) $("f_name").value = r.name;
+      $("f_amz").hidden = !isAmz($("f_url").value);
+      showVariants(r.variants || []);
       $("f_prev").innerHTML = '<div class="prev"><div class="im" style="' + (r.img ? "background-image:url('" + esc(r.img) + "')" : "") + '"></div><div>' +
-        (r.ok ? '<b>' + esc(r.name || "Produkt") + '</b><br>' + (r.price > 0 ? money(r.price) + " · " : "") + '<span class="pill ' + r.avail + '">' + availTxt(r.avail) + '</span>' :
+        (r.ok ? '<b>' + esc(r.name || "Produkt") + '</b><br>' + (r.price > 0 ? money(r.price) + " · " : "") + '<span class="pill ' + r.avail + '">' + availTxt(r.avail) + '</span>' + (r.seller ? '<br><small>Verkauf: ' + esc(r.seller) + (r.shipper ? " · Versand: " + esc(r.shipper) : "") + "</small>" : "") :
           '⚠️ ' + (r.blocked ? "Der Shop blockt den Abruf (Captcha/Bot-Schutz). Öffne ihn einmal im Shop-Browser (⚙️ › Shop-Browser) und versuch es nochmal." : "Preis/Lager nicht erkannt. Du kannst trotzdem speichern – vielleicht klappt es mit „Immer Browser“.")) + '</div></div>';
     }).catch(function (e) { $("f_prev").innerHTML = '<div class="prev"><div>⚠️ ' + esc(e.message) + '</div></div>'; });
   }
@@ -494,15 +535,27 @@ function addProduct(text) {
   }
 }
 
+function showVariants(vs) {
+  var box = $("f_varlist");
+  if (!box) return;
+  if (!vs.length) { box.innerHTML = ""; return; }
+  box.innerHTML = '<p class="h">Varianten auf der Seite – antippen zum Auswählen:</p><div class="chips" style="flex-wrap:wrap">' + vs.slice(0, 30).map(function (v, i) {
+    return '<button data-vi="' + i + '">' + esc(v.name || v.sku) + (v.price > 0 ? " · " + money(v.price) : "") + (v.avail === "out" ? " ✕" : "") + "</button>";
+  }).join("") + "</div>";
+  bind(box, "[data-vi]", function (b) { var v = vs[b.dataset.vi]; $("f_variant").value = v.name || v.sku; [].forEach.call(box.querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); }); });
+}
+function euName(h) { return { "amazon.de": "🇩🇪 DE", "amazon.fr": "🇫🇷 FR", "amazon.it": "🇮🇹 IT", "amazon.es": "🇪🇸 ES", "amazon.nl": "🇳🇱 NL" }[h] || h || ""; }
+
 function editProduct(p) {
   if (!p) return;
   openSheet("Produkt bearbeiten", '<div class="form"><label class="l">Link</label><input id="f_url" value="' + esc(p.url) + '"></div>' + prodForm(p) +
     '<div class="opt"><div>Überwachung aktiv</div><input type="checkbox" id="f_on"' + (p.on !== false ? " checked" : "") + '></div>' +
     '<button class="btn" id="f_save">Speichern</button><div class="two"><button class="btn light" id="f_hist">📈 Verlauf</button><button class="btn light" id="f_buy">✔ Gekauft</button></div>' +
     '<button class="btn light" id="f_inapp">🌐 Im Shop-Browser öffnen</button><button class="btn light" id="f_del" style="color:var(--bad)">🗑 Löschen</button>', function () {
+      $("f_url").oninput = function () { $("f_amz").hidden = !isAmz($("f_url").value); };
       $("f_save").onclick = function () {
         var u = cleanUrl($("f_url").value.trim());
-        if (u !== p.url) { p.url = u; p.hist = []; p.price = -1; p.avail = "?"; p.fresh = true; }
+        if (u !== p.url) { p.url = u; p.hist = []; p.price = -1; p.avail = "?"; p.log = []; p.fresh = true; }
         readForm(p); p.on = $("f_on").checked; saveProducts(); closeSheet(); toast("Gespeichert");
       };
       $("f_hist").onclick = function () { showHistory(p); };
@@ -518,7 +571,7 @@ function renderAlarm() {
   kb.innerHTML = S.keywords.length ? S.keywords.map(function (k, i) {
     var n = S.hits.filter(function (h) { return h.ref === k.id; }).length;
     var feeds = k.feeds ? k.feeds.split(",").map(function (id) { var f = S.feeds.filter(function (x) { return x.id === id; })[0]; return f ? f.name : id; }).join(", ") : "alle Quellen";
-    return '<div class="kw"><div data-k="' + i + '"><b>' + esc(k.q) + '</b><small>' + (k.max > 0 ? "bis " + money(k.max) + " · " : "") + esc(feeds) + (k.auto ? " · Auto-Open" : "") + " · " + n + ' Treffer</small></div><input type="checkbox" data-t="' + i + '"' + (k.on !== false ? " checked" : "") + '></div>';
+    return '<div class="kw"><div data-k="' + i + '"><b>' + (k.important ? "⭐ " : "") + (k.loud ? "⏰ " : "") + esc(k.q) + '</b><small>' + (k.max > 0 ? "bis " + money(k.max) + " · " : "") + esc(feeds) + (k.auto ? " · Auto-Open" : "") + " · " + n + ' Treffer</small></div><input type="checkbox" data-t="' + i + '"' + (k.on !== false ? " checked" : "") + '></div>';
   }).join("") : '<div class="empty">Noch keine Suchbegriffe. Beispiel: <b>ps5 pro -controller</b> oder <b>airpods|galaxy buds</b></div>';
   bind(kb, "[data-k]", function (b) { editKw(S.keywords[b.dataset.k]); });
   [].forEach.call(kb.querySelectorAll("[data-t]"), function (c) { c.onchange = function () { S.keywords[c.dataset.t].on = c.checked; saveKeywords(); }; });
@@ -527,7 +580,7 @@ function renderAlarm() {
   fb.innerHTML = S.feeds.map(function (f, i) {
     var items = (S.feedItems || {})[f.id] || [];
     var st = f.on === false ? "aus" : f.error ? "⚠️ " + f.error : f.lastCheck ? (f.count || items.length) + " Einträge · " + ago(f.lastCheck) : "noch nicht gelesen";
-    return '<details class="box"><summary><span>' + esc(f.name) + '<br><small>' + esc(st) + (f.all ? " · meldet alles" : "") + '</small></span><button class="btn small light" data-fe="' + i + '">✏️</button></summary>' +
+    return '<details class="box"><summary><span>' + (f.type === "page" ? "🛍️ " : "📰 ") + esc(f.name) + '<br><small>' + esc(st) + (f.all ? " · meldet alles" : "") + '</small></span><button class="btn small light" data-fe="' + i + '">✏️</button></summary>' +
       (items.length ? items.slice(0, 25).map(function (it) {
         var m = matchKw(it, f.id);
         return '<div class="feeditem' + (m ? " m" : "") + '" data-l="' + esc(it.link) + '"><div class="im" style="' + (it.img ? "background-image:url('" + esc(it.img) + "')" : "") + '"></div><div>' + (m ? "🔔 " : "") + esc(it.title) + '<br><small>' + (it.price > 0 ? money(it.price) + " · " : "") + esc(it.shop || "") + '</small></div></div>';
@@ -567,6 +620,8 @@ function editKw(k) {
     '<label class="l">Höchstpreis (€, leer = egal)</label><input id="k_max" inputmode="decimal" value="' + (k.max > 0 ? String(k.max).replace(".", ",") : "") + '">' +
     '<div class="opt"><div>Auch Beschreibung durchsuchen<small>Mehr Treffer, aber ungenauer</small></div><input type="checkbox" id="k_desc"' + (k.desc ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Auto-Open<small>Deal sofort öffnen, wenn Fox Dealz offen ist</small></div><input type="checkbox" id="k_auto"' + (k.auto ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⏰ Lauter Alarm</div><input type="checkbox" id="k_loud"' + (k.loud ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⭐ Wichtig<small>Auch in der Ruhezeit melden</small></div><input type="checkbox" id="k_imp"' + (k.important ? " checked" : "") + '></div>' +
     '<label class="l">Nur in diesen Quellen (nichts gewählt = alle)</label>' +
     S.feeds.map(function (f) { return '<div class="opt"><div>' + esc(f.name) + '</div><input type="checkbox" class="k_f" value="' + esc(f.id) + '"' + (sel.indexOf(f.id) >= 0 ? " checked" : "") + '></div>'; }).join("") +
     '<p class="h" id="k_test"></p></div><button class="btn" id="k_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="k_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
@@ -578,7 +633,7 @@ function editKw(k) {
       $("k_q").oninput = preview; preview();
       $("k_save").onclick = function () {
         k.q = $("k_q").value.trim(); if (!k.q) { toast("Suchbegriff fehlt", true); return; }
-        k.max = num($("k_max").value); k.auto = $("k_auto").checked; k.desc = $("k_desc").checked;
+        k.max = num($("k_max").value); k.auto = $("k_auto").checked; k.desc = $("k_desc").checked; k.loud = $("k_loud").checked; k.important = $("k_imp").checked;
         k.feeds = [].filter.call(document.querySelectorAll(".k_f"), function (c) { return c.checked; }).map(function (c) { return c.value; }).join(",");
         if (isNew) S.keywords.unshift(k);
         saveKeywords(); closeSheet(); toast("🔔 Alarm gespeichert");
@@ -592,13 +647,19 @@ function editFeed(f) {
   f = f || { id: uid(), name: "", url: "", on: true, all: false };
   openSheet(isNew ? "Neue Deal-Quelle" : f.name,
     '<div class="form"><label class="l">Name</label><input id="d_name" value="' + esc(f.name) + '" placeholder="z. B. mydealz Gaming">' +
-    '<label class="l">RSS-/Atom-Feed</label><input id="d_url" type="url" value="' + esc(f.url) + '" placeholder="https://…/rss">' +
-    '<p class="h">Jede Seite mit RSS-Feed geht, z. B. mydealz-Gruppen, Preisjäger, DealDoktor, Shop-Blogs.</p>' +
+    '<label class="l">Art</label><div class="seg" id="d_type"><button data-v="rss" class="' + (f.type !== "page" ? "on" : "") + '">RSS-Feed</button><button data-v="page" class="' + (f.type === "page" ? "on" : "") + '">Shop-Suche/Kategorie</button></div>' +
+    '<label class="l">Adresse</label><input id="d_url" type="url" value="' + esc(f.url) + '" placeholder="https://…">' +
+    '<p class="h"><b>RSS:</b> mydealz-Gruppen, Preisjäger, DealDoktor, Shop-Blogs.<br><b>Shop-Suche:</b> Suche im Shop ausführen (z. B. „lego technic“ bei Otto), Adresse kopieren und hier einfügen – Fox Dealz meldet neue Artikel.</p>' +
+    '<div class="opt"><div>⏰ Lauter Alarm</div><input type="checkbox" id="d_loud"' + (f.loud ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>⭐ Wichtig<small>Auch in der Ruhezeit melden</small></div><input type="checkbox" id="d_imp"' + (f.important ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Aktiv</div><input type="checkbox" id="d_on"' + (f.on !== false ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Jeden neuen Deal melden<small>Auch ohne Suchbegriff (kann viele Meldungen geben)</small></div><input type="checkbox" id="d_all"' + (f.all ? " checked" : "") + '></div></div>' +
     '<button class="btn" id="d_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="d_check">🔄 Jetzt lesen</button><button class="btn light" id="d_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
+      var ftype = f.type || "rss";
+      bind($("d_type"), "button", function (b) { ftype = b.dataset.v; [].forEach.call($("d_type").children, function (c) { c.classList.toggle("on", c === b); }); if (ftype === "page" && isNew) $("d_all").checked = true; });
       $("d_save").onclick = function () {
         f.name = $("d_name").value.trim() || host($("d_url").value); f.url = $("d_url").value.trim(); f.on = $("d_on").checked; f.all = $("d_all").checked;
+        f.type = ftype; f.loud = $("d_loud").checked; f.important = $("d_imp").checked;
         if (!/^https?:\/\//.test(f.url)) { toast("Feed-Link fehlt", true); return; }
         if (isNew) S.feeds.push(f);
         saveFeeds().then(function () { if (isNew && FD) call("checkNow", { id: f.id }, 90000).then(function (s) { S = s; render(); }); });
@@ -667,16 +728,76 @@ function showHistory(p) {
     '<div class="chart" style="color:var(--muted)">' + spark(p, 340, 140) + '</div>' +
     '<div class="tiles" style="margin-top:10px"><div><small>Aktuell</small><b>' + money(p.price) + '</b></div><div><small>Tiefstpreis</small><b class="pos">' + money(s.min) + '</b></div><div><small>Höchstpreis</small><b class="neg">' + money(s.max) + '</b></div><div><small>Durchschnitt</small><b>' + money(s.avg) + '</b></div></div>' +
     '<div class="form">' + (rows.length ? rows.slice(0, 60).map(function (h) { return '<div class="hrow"><span>' + dateStr(h[0]) + '</span><span><span class="pill ' + h[2] + '">' + availTxt(h[2]) + "</span> <b>" + money(h[1]) + "</b></span></div>"; }).join("") : '<p class="h">Noch kein Verlauf.</p>') + '</div>' +
-    '<div class="two"><button class="btn" id="hh_o">Öffnen</button><button class="btn light" id="hh_e">✏️ Bearbeiten</button></div>', function () {
+    euTable(p) + logHtml(p) +
+    '<div class="two"><button class="btn" id="hh_o">Öffnen</button><button class="btn light" id="hh_e">✏️ Bearbeiten</button></div>' +
+    '<button class="btn light" id="hh_dbg">🧪 Seite an Claude schicken</button><p class="note" style="margin-top:6px">Wenn Preis oder Lager falsch erkannt werden: Seite als Datei teilen und mir in den Chat schicken.</p>', function () {
       $("hh_o").onclick = function () { open(p.url); };
+      $("hh_dbg").onclick = function () { debugPage(p.url, p.mode, p); };
       $("hh_e").onclick = function () { editProduct(p); };
+      bind($("sheetbody"), "[data-eu]", function (b) { open(b.dataset.eu); });
     });
+}
+
+function euTable(p) {
+  if (!p.eu || !p.eu_p) return "";
+  var rows = Object.keys(p.eu_p).map(function (k) { var e = p.eu_p[k]; return [k, e]; }).sort(function (a, b) { return (a[1].p > 0 ? a[1].p : 1e9) - (b[1].p > 0 ? b[1].p : 1e9); });
+  return '<div class="sub">🇪🇺 Amazon EU-Vergleich · ' + ago(p.euLast) + '</div><div class="form" style="margin-top:6px">' + rows.map(function (r) {
+    var e = r[1], asin = (p.url.match(/\/dp\/([A-Z0-9]{10})/) || [])[1];
+    return '<div class="hrow" data-eu="https://www.' + r[0] + '/dp/' + (asin || "") + '"><span>' + esc(e.n) + (e.s ? ' <small style="color:var(--muted)">' + esc(e.s) + "</small>" : "") + '</span><span><span class="pill ' + e.a + '">' + availTxt(e.a) + "</span> <b>" + money(e.p) + "</b></span></div>";
+  }).join("") + "</div>";
+}
+function logHtml(p) {
+  var l = (p.log || []).slice().reverse();
+  if (!l.length) return "";
+  return '<div class="sub">Protokoll</div><div class="form" style="margin-top:6px">' + l.map(function (x) {
+    return '<div class="logrow"><b>' + (x[1] ? "✅" : "⚠️") + '</b><span style="flex:1">' + dateStr(x[0]) + " · " + esc(howTxt(x[2])) + (x[3] ? "<br><small>" + esc(x[3]) + "</small>" : "") + '</span><span>' + (x[4] > 0 ? money(x[4]) : "") + "</span></div>";
+  }).join("") + "</div>";
+}
+function howTxt(h) {
+  h = String(h || "");
+  if (h.indexOf("fehler:") === 0) return "Fehler: " + h.slice(7);
+  var m = { amazon: "Amazon-Regeln", schema: "Produktdaten (schema.org)", meta: "Meta-Angaben", regel: "Shop-Regel", daten: "Seiten-Daten", queue: "Warteschlange erkannt", seite: "Seitentext" };
+  var parts = h.split("+");
+  return (m[parts[0]] || parts[0] || "Seitentext") + (parts[1] ? " · per Browser" : "");
+}
+function debugPage(url, mode, p) {
+  var note = p ? "Erkannt: " + availTxt(p.avail) + ", " + (p.price > 0 ? money(p.price) : "kein Preis") + (p.error ? ", Fehler: " + p.error : "") : "";
+  toast("Lade Seite für die Fehlersuche …");
+  call("debugPage", { url: url, mode: mode || "auto", note: note }, 90000).then(function (r) { toast("Datei bereit (" + Math.round(r.size / 1024) + " KB) – jetzt an Claude teilen"); }).catch(function (e) { toast(e.message, true); });
 }
 
 /* ---------------- Lager ---------------- */
 var STAT = { bestellt: "Bestellt", da: "Auf Lager", verkauft: "Verkauft", retour: "Retoure" };
+var FEES_DEFAULT = [
+  { id: "ebay", name: "eBay (privat)", pct: 0, fix: 0 },
+  { id: "ebayg", name: "eBay (gewerblich)", pct: 11, fix: 0.35 },
+  { id: "ka", name: "Kleinanzeigen", pct: 0, fix: 0 },
+  { id: "vinted", name: "Vinted", pct: 0, fix: 0 },
+  { id: "amazon", name: "Amazon Marketplace", pct: 15, fix: 0 },
+  { id: "viagogo", name: "viagogo", pct: 10, fix: 0 },
+  { id: "direkt", name: "Direkt / bar", pct: 0, fix: 0 }
+];
+var FEES = load("fd_fees", FEES_DEFAULT);
+function feeOf(id) { for (var i = 0; i < FEES.length; i++) if (FEES[i].id === id) return FEES[i]; return null; }
+function autoFee(platform, vk, qty) { var f = feeOf(platform); if (!f) return 0; return Math.round(((num(f.pct) / 100) * vk * qty + num(f.fix)) * 100) / 100; }
+function editFees() {
+  openSheet("Gebühren je Plattform", '<p class="pagesub">Standardwerte – bitte mit deinen echten Konditionen abgleichen. Gebühr = Prozent vom Verkaufspreis + fester Betrag je Verkauf.</p>' +
+    FEES.map(function (f, i) { return '<div class="form"><label class="l">Name</label><input data-fn="' + i + '" value="' + esc(f.name) + '"><div class="two"><div><label class="l">Prozent</label><input data-fp="' + i + '" inputmode="decimal" value="' + String(f.pct).replace(".", ",") + '"></div><div><label class="l">Fest (€)</label><input data-ff="' + i + '" inputmode="decimal" value="' + String(f.fix).replace(".", ",") + '"></div></div></div>'; }).join("") +
+    '<button class="btn" id="fe_save">Speichern</button><button class="btn light" id="fe_add">＋ Plattform</button><button class="btn light" id="fe_reset">Standardwerte</button>', function (b) {
+      function read() { [].forEach.call(b.querySelectorAll("[data-fn]"), function (x) { FEES[x.dataset.fn].name = x.value.trim(); }); [].forEach.call(b.querySelectorAll("[data-fp]"), function (x) { FEES[x.dataset.fp].pct = num(x.value); }); [].forEach.call(b.querySelectorAll("[data-ff]"), function (x) { FEES[x.dataset.ff].fix = num(x.value); }); }
+      $("fe_save").onclick = function () { read(); FEES = FEES.filter(function (f) { return f.name; }); store("fd_fees", FEES); closeSheet(); toast("Gespeichert"); };
+      $("fe_add").onclick = function () { read(); FEES.push({ id: uid(), name: "Neue Plattform", pct: 0, fix: 0 }); editFees(); };
+      $("fe_reset").onclick = function () { FEES = JSON.parse(JSON.stringify(FEES_DEFAULT)); store("fd_fees", FEES); editFees(); };
+    });
+}
+
+/* Rechnungsfotos in IndexedDB (zu groß für localStorage) */
+var IDB = null;
+function idb() { return new Promise(function (res, rej) { if (IDB) return res(IDB); if (!window.indexedDB) return rej(new Error("Kein Fotospeicher")); var r = indexedDB.open("foxdealz", 1); r.onupgradeneeded = function () { r.result.createObjectStore("photos"); }; r.onsuccess = function () { IDB = r.result; res(IDB); }; r.onerror = function () { rej(r.error); }; }); }
+function photoOp(mode, id, data) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction("photos", mode === "get" ? "readonly" : "readwrite"), st = t.objectStore("photos"), q = mode === "get" ? st.get(id) : mode === "put" ? st.put(data, id) : st.delete(id); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }); }
+function shrink(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { var im = new Image(); im.onload = function () { var m = 1500, w = im.width, h = im.height, k = Math.min(1, m / Math.max(w, h)); var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.75)); }; im.onerror = rej; im.src = fr.result; }; fr.onerror = rej; fr.readAsDataURL(file); }); }
 function saveLager() { store("fd_lager", LAGER); render(); }
-function profitOf(x) { return x.status === "verkauft" ? (num(x.vk) - num(x.ek)) * (num(x.qty) || 1) - num(x.fees) : 0; }
+function profitOf(x) { return x.status === "verkauft" ? (num(x.vk) - num(x.ek)) * (num(x.qty) || 1) - num(x.fees) - num(x.ship) : 0; }
 function renderStock() {
   var spent = 0, stockVal = 0, stockN = 0, rev = 0, prof = 0;
   LAGER.forEach(function (x) {
@@ -686,7 +807,7 @@ function renderStock() {
     if (x.status === "verkauft") { rev += num(x.vk) * q; prof += profitOf(x); }
   });
   $("stocktiles").innerHTML = '<div><small>Im Lager</small><b>' + stockN + ' Stk.</b></div><div><small>Lagerwert (EK)</small><b>' + money(stockVal) + '</b></div><div><small>Umsatz</small><b>' + money(rev) + '</b></div><div><small>Gewinn</small><b class="' + (prof >= 0 ? "pos" : "neg") + '">' + money(prof) + "</b></div>";
-  chips("stockfilter", [["lager", "Offen"], ["verkauft", "Verkauft"], ["alle", "Alle (" + LAGER.length + ")"], ["csv", "⤴ CSV"]], stockFilter, function (v) { if (v === "csv") { exportCsv(); return; } stockFilter = v; });
+  chips("stockfilter", [["lager", "Offen"], ["verkauft", "Verkauft"], ["alle", "Alle (" + LAGER.length + ")"], ["pdf", "📄 Bericht"], ["csv", "⤴ CSV"]], stockFilter, function (v) { if (v === "csv") { exportCsv(); return; } if (v === "pdf") { reportSheet(); return; } stockFilter = v; });
   var list = LAGER.filter(function (x) { return stockFilter === "alle" || (stockFilter === "verkauft" ? x.status === "verkauft" || x.status === "retour" : x.status === "bestellt" || x.status === "da"); });
   list.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
   var box = $("stock");
@@ -696,39 +817,122 @@ function renderStock() {
     return '<div class="card ' + (x.status === "verkauft" ? "in" : x.status === "retour" ? "out" : x.status === "da" ? "pre" : "") + '" data-s="' + x.id + '"><div class="t">' +
       '<span class="pill">' + STAT[x.status] + '</span>' + (x.shop ? '<span class="pill shop">' + esc(x.shop) + "</span>" : "") +
       '<b class="n">' + (q > 1 ? q + "× " : "") + esc(x.name) + '</b>' +
-      '<div class="meta">' + (x.date ? new Date(x.date).toLocaleDateString("de-DE") + " · " : "") + "EK " + money(num(x.ek)) + (x.status === "verkauft" ? " · VK " + money(num(x.vk)) : "") + (x.note ? " · " + esc(x.note) : "") + '</div>' +
+      '<div class="meta">' + (x.date ? new Date(x.date).toLocaleDateString("de-DE") + " · " : "") + "EK " + money(num(x.ek)) + (x.status === "verkauft" ? " · VK " + money(num(x.vk)) + (x.platform && feeOf(x.platform) ? " · " + esc(feeOf(x.platform).name) : "") : "") + (x.photo ? " · 🧾" : "") + (x.note ? " · " + esc(x.note) : "") + '</div>' +
       (x.status === "verkauft" ? '<div class="pr ' + (pf >= 0 ? "pos" : "neg") + '">' + (pf >= 0 ? "+" : "") + money(pf) + "</div>" : "") + "</div></div>";
   }).join("") : '<div class="empty">Nichts in diesem Filter.</div>';
   bind(box, "[data-s]", function (b) { editStock(LAGER.filter(function (x) { return x.id === b.dataset.s; })[0]); });
 }
 function editStock(x, pre) {
   var isNew = !x;
-  x = x || Object.assign({ id: uid(), name: "", shop: "", qty: 1, ek: "", vk: "", fees: "", date: new Date().toISOString().slice(0, 10), status: "bestellt", note: "", url: "" }, pre || {});
+  x = x || Object.assign({ id: uid(), name: "", shop: "", qty: 1, ek: "", vk: "", fees: "", ship: "", platform: "", buyer: "", soldDate: "", date: new Date().toISOString().slice(0, 10), status: "bestellt", note: "", url: "", photo: false }, pre || {});
   function v(n) { return n === "" || n == null ? "" : String(n).replace(".", ","); }
+  var newPhoto = null, delPhoto = false;
   openSheet(isNew ? "Kauf eintragen" : "Kauf bearbeiten",
     '<div class="form"><label class="l">Produkt</label><input id="l_name" value="' + esc(x.name) + '">' +
-    '<div class="two"><div><label class="l">Shop</label><input id="l_shop" value="' + esc(x.shop) + '"></div><div><label class="l">Datum</label><input id="l_date" type="date" value="' + esc(x.date) + '"></div></div>' +
+    '<div class="two"><div><label class="l">Shop</label><input id="l_shop" value="' + esc(x.shop) + '"></div><div><label class="l">Kaufdatum</label><input id="l_date" type="date" value="' + esc(x.date) + '"></div></div>' +
     '<div class="two"><div><label class="l">Anzahl</label><input id="l_qty" inputmode="numeric" value="' + esc(x.qty) + '"></div><div><label class="l">EK je Stück (€)</label><input id="l_ek" inputmode="decimal" value="' + esc(v(x.ek)) + '"></div></div>' +
     '<label class="l">Status</label><div class="seg" id="l_st">' + Object.keys(STAT).map(function (k) { return '<button data-v="' + k + '" class="' + (x.status === k ? "on" : "") + '">' + STAT[k] + "</button>"; }).join("") + '</div>' +
-    '<div class="two"><div><label class="l">VK je Stück (€)</label><input id="l_vk" inputmode="decimal" value="' + esc(v(x.vk)) + '"></div><div><label class="l">Gebühren/Versand gesamt</label><input id="l_fees" inputmode="decimal" value="' + esc(v(x.fees)) + '"></div></div>' +
-    '<label class="l">Notiz</label><input id="l_note" value="' + esc(x.note) + '" placeholder="z. B. Bestellnr., Käufer, Lagerort"></div>' +
-    '<button class="btn" id="l_save">Speichern</button>' + (isNew ? "" : '<button class="btn light" id="l_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
-      var st = x.status;
-      bind($("l_st"), "button", function (b) { st = b.dataset.v; [].forEach.call($("l_st").children, function (c) { c.classList.toggle("on", c === b); }); });
-      $("l_save").onclick = function () {
+    '<label class="l">Rechnung / Beleg</label><div id="l_ph"></div><div class="two"><label class="btn light small" style="text-align:center;margin-top:8px">📷 Foto<input id="l_file" type="file" accept="image/*" capture="environment" hidden></label><label class="btn light small" style="text-align:center;margin-top:8px">🖼️ Galerie<input id="l_file2" type="file" accept="image/*" hidden></label></div>' +
+    '<label class="l">Notiz</label><input id="l_note" value="' + esc(x.note) + '" placeholder="z. B. Bestellnr., Lagerort"></div>' +
+    '<div class="form" id="l_sale"' + (x.status === "verkauft" ? "" : " hidden") + '><div class="sub" style="margin-top:0">Verkauf</div>' +
+    '<label class="l">Plattform</label><select id="l_plat"><option value="">–</option>' + FEES.map(function (f) { return '<option value="' + f.id + '"' + (x.platform === f.id ? " selected" : "") + ">" + esc(f.name) + "</option>"; }).join("") + '</select>' +
+    '<div class="two"><div><label class="l">VK je Stück (€)</label><input id="l_vk" inputmode="decimal" value="' + esc(v(x.vk)) + '"></div><div><label class="l">Verkauft am</label><input id="l_sold" type="date" value="' + esc(x.soldDate || "") + '"></div></div>' +
+    '<div class="two"><div><label class="l">Gebühren (€)</label><input id="l_fees" inputmode="decimal" value="' + esc(v(x.fees)) + '" placeholder="automatisch"></div><div><label class="l">Versand, den du zahlst</label><input id="l_ship" inputmode="decimal" value="' + esc(v(x.ship)) + '"></div></div>' +
+    '<label class="l">Käufer (für die Rechnung)</label><input id="l_buyer" value="' + esc(x.buyer || "") + '" placeholder="Name, optional">' +
+    '<p class="h" id="l_calc"></p></div>' +
+    '<button class="btn" id="l_save">Speichern</button>' +
+    (isNew ? "" : '<button class="btn light" id="l_inv"' + (x.status === "verkauft" ? "" : " hidden") + '>🧾 Rechnung in Fox Rechnung</button><button class="btn light" id="l_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
+      var st = x.status, feesTouched = x.fees !== "" && x.fees != null && x.fees !== 0;
+      function showPh(src) { $("l_ph").innerHTML = src ? '<img class="thumb" src="' + src + '"><button class="btn light small" id="l_phdel" style="margin-top:6px">Foto entfernen</button>' : '<p class="h">Noch kein Foto.</p>'; if ($("l_phdel")) $("l_phdel").onclick = function () { newPhoto = null; delPhoto = true; showPh(null); }; }
+      showPh(null);
+      if (x.photo) photoOp("get", x.id).then(function (d) { if (d && !newPhoto && !delPhoto) showPh(d); }).catch(function () {});
+      function onFile(e) { var f = e.target.files && e.target.files[0]; if (!f) return; shrink(f).then(function (d) { newPhoto = d; delPhoto = false; showPh(d); }).catch(function () { toast("Bild konnte nicht gelesen werden", true); }); }
+      $("l_file").onchange = onFile; $("l_file2").onchange = onFile;
+      function calc() {
+        var q = Math.max(1, parseInt($("l_qty").value, 10) || 1), vk = num($("l_vk").value), ek = num($("l_ek").value), plat = $("l_plat").value;
+        if (!feesTouched && plat) $("l_fees").value = String(autoFee(plat, vk, q)).replace(".", ",");
+        var fees = num($("l_fees").value), ship = num($("l_ship").value), pf = (vk - ek) * q - fees - ship;
+        $("l_calc").innerHTML = vk ? "Umsatz " + money(vk * q) + " − Einkauf " + money(ek * q) + " − Gebühren " + money(fees) + " − Versand " + money(ship) + ' = <b class="' + (pf >= 0 ? "pos" : "neg") + '">' + money(pf) + "</b>" : "";
+      }
+      ["l_qty", "l_vk", "l_ek", "l_ship"].forEach(function (id) { $(id).oninput = calc; });
+      $("l_plat").onchange = function () { feesTouched = false; calc(); };
+      $("l_fees").oninput = function () { feesTouched = true; calc(); };
+      calc();
+      bind($("l_st"), "button", function (b) {
+        st = b.dataset.v; [].forEach.call($("l_st").children, function (c) { c.classList.toggle("on", c === b); });
+        $("l_sale").hidden = st !== "verkauft"; if ($("l_inv")) $("l_inv").hidden = st !== "verkauft";
+        if (st === "verkauft" && !$("l_sold").value) $("l_sold").value = new Date().toISOString().slice(0, 10);
+      });
+      function read() {
         x.name = $("l_name").value.trim() || "Ohne Namen"; x.shop = $("l_shop").value.trim(); x.date = $("l_date").value; x.qty = Math.max(1, parseInt($("l_qty").value, 10) || 1);
-        x.ek = num($("l_ek").value); x.vk = num($("l_vk").value); x.fees = num($("l_fees").value); x.note = $("l_note").value.trim(); x.status = st;
+        x.ek = num($("l_ek").value); x.vk = num($("l_vk").value); x.fees = num($("l_fees").value); x.ship = num($("l_ship").value); x.note = $("l_note").value.trim(); x.status = st;
+        x.platform = $("l_plat").value; x.soldDate = $("l_sold").value; x.buyer = $("l_buyer").value.trim();
+      }
+      $("l_save").onclick = function () {
+        read();
+        var job = Promise.resolve();
+        if (newPhoto) { x.photo = true; job = photoOp("put", x.id, newPhoto); }
+        else if (delPhoto) { x.photo = false; job = photoOp("del", x.id); }
+        job.catch(function () { toast("Foto konnte nicht gespeichert werden", true); });
         if (isNew) LAGER.push(x);
         saveLager(); closeSheet(); toast("📦 Gespeichert");
         if (isNew && page !== "stock") go("stock");
       };
-      if ($("l_del")) $("l_del").onclick = function () { if (!confirm("Eintrag löschen?")) return; LAGER = LAGER.filter(function (y) { return y.id !== x.id; }); saveLager(); closeSheet(); };
+      if ($("l_inv")) $("l_inv").onclick = function () { read(); saveLager(); toRechnung(x); };
+      if ($("l_del")) $("l_del").onclick = function () { if (!confirm("Eintrag löschen?")) return; if (x.photo) photoOp("del", x.id).catch(function () {}); LAGER = LAGER.filter(function (y) { return y.id !== x.id; }); saveLager(); closeSheet(); };
     });
+}
+
+function toRechnung(x) {
+  var data = { v: 1, betreff: "Verkauf: " + x.name, datum: x.soldDate || new Date().toISOString().slice(0, 10), kunde: { name: x.buyer || "" },
+    pos: [{ t: x.name, d: x.note || "", m: num(x.qty) || 1, p: num(x.vk) }], quelle: "Fox Dealz" };
+  if (!FD) { toast("Nur in der App", true); return; }
+  call("sendToRechnung", { json: JSON.stringify(data) }).then(function (r) { if (!r.installed) toast("Fox Rechnung ist auf diesem Handy nicht installiert", true); }).catch(function (e) { toast(e.message, true); });
+}
+
+function inPeriod(d, per) { return !!d && String(d).indexOf(per) === 0; }
+function reportSheet() {
+  var now = new Date(), m = now.toISOString().slice(0, 7), y = String(now.getFullYear());
+  var years = {}; LAGER.forEach(function (x) { if (x.date) years[x.date.slice(0, 4)] = 1; if (x.soldDate) years[x.soldDate.slice(0, 4)] = 1; }); years[y] = 1;
+  openSheet("Bericht für den Steuerberater", '<div class="form"><label class="l">Zeitraum</label><div class="seg" id="r_k"><button data-v="m" class="on">Monat</button><button data-v="y">Jahr</button></div>' +
+    '<input id="r_m" type="month" value="' + m + '"><select id="r_y" hidden>' + Object.keys(years).sort().reverse().map(function (k) { return '<option' + (k === y ? " selected" : "") + ">" + k + "</option>"; }).join("") + '</select>' +
+    '<div class="opt"><div>Belegfotos anhängen</div><input type="checkbox" id="r_ph" checked></div></div>' +
+    '<button class="btn" id="r_go">📄 Als PDF speichern</button><p class="note">Im Druckdialog oben „Als PDF speichern“ wählen.</p>', function () {
+      var kind = "m";
+      bind($("r_k"), "button", function (b) { kind = b.dataset.v; [].forEach.call($("r_k").children, function (c) { c.classList.toggle("on", c === b); }); $("r_m").hidden = kind !== "m"; $("r_y").hidden = kind !== "y"; });
+      $("r_go").onclick = function () {
+        var per = kind === "m" ? $("r_m").value : $("r_y").value;
+        if (!per) { toast("Zeitraum wählen", true); return; }
+        buildReport(per, $("r_ph").checked).then(function (html) {
+          var name = "Fox Dealz Bericht " + per;
+          if (FD) call("printHtml", { html: html, name: name }).catch(function (e) { toast(e.message, true); });
+          else { var w = window.open("", "_blank"); if (w) { w.document.write(html); w.document.close(); w.print(); } }
+          closeSheet();
+        });
+      };
+    });
+}
+function buildReport(per, withPhotos) {
+  var buys = LAGER.filter(function (x) { return inPeriod(x.date, per) && x.status !== "retour"; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+  var sales = LAGER.filter(function (x) { return x.status === "verkauft" && inPeriod(x.soldDate || x.date, per); }).sort(function (a, b) { return String(a.soldDate || a.date).localeCompare(String(b.soldDate || b.date)); });
+  var sumB = 0, sumU = 0, sumF = 0, sumS = 0, sumP = 0, sumE = 0;
+  function d(s) { return s ? s.split("-").reverse().join(".") : ""; }
+  var rb = buys.map(function (x, i) { var q = num(x.qty) || 1, t = num(x.ek) * q; sumB += t; return "<tr><td>" + (i + 1) + "</td><td>" + d(x.date) + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.shop || "") + "</td><td class=r>" + q + "</td><td class=r>" + money(num(x.ek)) + "</td><td class=r>" + money(t) + "</td><td>" + (x.photo ? "Beleg " + (i + 1) : "–") + "</td></tr>"; }).join("");
+  var rs = sales.map(function (x) { var q = num(x.qty) || 1, u = num(x.vk) * q, e = num(x.ek) * q, pf = profitOf(x); sumU += u; sumE += e; sumF += num(x.fees); sumS += num(x.ship); sumP += pf; var pl = feeOf(x.platform); return "<tr><td>" + d(x.soldDate || x.date) + "</td><td>" + esc(x.name) + "</td><td>" + esc(pl ? pl.name : "") + "</td><td>" + esc(x.buyer || "") + "</td><td class=r>" + q + "</td><td class=r>" + money(u) + "</td><td class=r>" + money(e) + "</td><td class=r>" + money(num(x.fees) + num(x.ship)) + "</td><td class=r>" + money(pf) + "</td></tr>"; }).join("");
+  var label = per.length === 7 ? new Date(per + "-01").toLocaleDateString("de-DE", { month: "long", year: "numeric" }) : "Jahr " + per;
+  var css = "body{font-family:Arial,sans-serif;font-size:11px;color:#222;margin:24px}h1{font-size:20px;margin:0}h2{font-size:14px;margin:22px 0 6px;border-bottom:2px solid #f05a28;padding-bottom:3px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ddd;padding:4px 5px;text-align:left;vertical-align:top}th{background:#f6eee8}.r{text-align:right}.sum td{font-weight:bold;border-top:2px solid #333}.box{display:flex;gap:10px;margin-top:12px}.box div{flex:1;border:1px solid #ddd;border-radius:6px;padding:8px}.box b{display:block;font-size:15px}.ph{page-break-inside:avoid;margin-top:14px}.ph img{max-width:100%;max-height:900px}small{color:#777}";
+  var html = "<!DOCTYPE html><html><head><meta charset=utf-8><style>" + css + "</style></head><body><h1>🦊 Einkauf &amp; Verkauf – " + esc(label) + "</h1><small>Erstellt mit Fox Dealz am " + new Date().toLocaleDateString("de-DE") + "</small>" +
+    "<div class=box><div>Einkäufe<b>" + money(sumB) + "</b></div><div>Umsatz<b>" + money(sumU) + "</b></div><div>Gebühren + Versand<b>" + money(sumF + sumS) + "</b></div><div>Gewinn<b>" + money(sumP) + "</b></div></div>" +
+    "<h2>Einkäufe (" + buys.length + ")</h2><table><tr><th>#</th><th>Datum</th><th>Artikel</th><th>Shop</th><th class=r>Stk.</th><th class=r>Preis</th><th class=r>Summe</th><th>Beleg</th></tr>" + (rb || "<tr><td colspan=8>keine</td></tr>") + "<tr class=sum><td colspan=6>Summe</td><td class=r>" + money(sumB) + "</td><td></td></tr></table>" +
+    "<h2>Verkäufe (" + sales.length + ")</h2><table><tr><th>Datum</th><th>Artikel</th><th>Plattform</th><th>Käufer</th><th class=r>Stk.</th><th class=r>Umsatz</th><th class=r>Einkauf</th><th class=r>Gebühr/Versand</th><th class=r>Gewinn</th></tr>" + (rs || "<tr><td colspan=9>keine</td></tr>") + "<tr class=sum><td colspan=5>Summe</td><td class=r>" + money(sumU) + "</td><td class=r>" + money(sumE) + "</td><td class=r>" + money(sumF + sumS) + "</td><td class=r>" + money(sumP) + "</td></tr></table>";
+  var jobs = withPhotos ? buys.map(function (x, i) { return x.photo ? photoOp("get", x.id).then(function (src) { return src ? "<div class=ph><h2>Beleg " + (i + 1) + " – " + esc(x.name) + "</h2><img src='" + src + "'></div>" : ""; }).catch(function () { return ""; }) : Promise.resolve(""); }) : [];
+  return Promise.all(jobs).then(function (ph) { return html + ph.join("") + "</body></html>"; });
 }
 function csvCell(s) { s = String(s == null ? "" : s); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function exportCsv() {
-  var rows = [["Datum", "Produkt", "Shop", "Anzahl", "EK Stück", "VK Stück", "Gebühren", "Status", "Gewinn", "Notiz"]];
-  LAGER.forEach(function (x) { rows.push([x.date, x.name, x.shop, x.qty, String(num(x.ek)).replace(".", ","), String(num(x.vk)).replace(".", ","), String(num(x.fees)).replace(".", ","), STAT[x.status], profitOf(x).toFixed(2).replace(".", ","), x.note]); });
+  var rows = [["Kaufdatum", "Produkt", "Shop", "Anzahl", "EK Stück", "Status", "Verkauft am", "Plattform", "VK Stück", "Gebühren", "Versand", "Gewinn", "Käufer", "Notiz"]];
+  function de(n) { return String(num(n)).replace(".", ","); }
+  LAGER.forEach(function (x) { var pl = feeOf(x.platform); rows.push([x.date, x.name, x.shop, x.qty, de(x.ek), STAT[x.status], x.soldDate || "", pl ? pl.name : "", de(x.vk), de(x.fees), de(x.ship), profitOf(x).toFixed(2).replace(".", ","), x.buyer || "", x.note]); });
   var csv = rows.map(function (r) { return r.map(csvCell).join(";"); }).join("\n");
   if (FD) call("shareText", { text: csv, title: "Fox Dealz Lager (CSV)" }); else { navigator.clipboard && navigator.clipboard.writeText(csv); toast("CSV kopiert"); }
 }
@@ -748,11 +952,16 @@ function openSettings() {
     '<div class="opt"><div>Browser als Ersatz<small>Wenn ein Shop nichts liefert, im unsichtbaren Browser laden</small></div><input type="checkbox" id="o_bf"' + (s.browserFallback !== false ? " checked" : "") + '></div>' +
     '<div class="opt"><div>Links öffnen mit</div><select id="o_br"><option value="">Standard-Browser</option></select></div>' +
     '<div class="opt" id="o_amzrow" hidden><div>Amazon-Links in der Amazon-App<small>Warenkorb-Links gehen weiter in den Browser</small></div><input type="checkbox" id="o_amz"' + (s.amazonApp ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>🌙 Ruhezeit<small>Nachts nur ⭐ Favoriten und wichtige Suchbegriffe melden</small></div><input type="checkbox" id="o_quiet"' + (s.quietOn ? " checked" : "") + '></div>' +
+    '<div class="two"><div class="form" style="margin-top:8px"><label class="l">Von</label><input id="o_qf" type="time" value="' + esc(s.quietFrom || "22:00") + '"></div><div class="form" style="margin-top:8px"><label class="l">Bis</label><input id="o_qt" type="time" value="' + esc(s.quietTo || "07:00") + '"></div></div>' +
     '<div class="form"><label class="l">Discord-Webhook (optional)</label><input id="o_dc" value="' + esc(s.discord || "") + '" placeholder="https://discord.com/api/webhooks/…"><p class="h">Treffer zusätzlich in deinen Discord-Kanal schicken.</p></div>' +
     '<button class="btn" id="o_save">Speichern</button>' +
     '<h2>Werkzeuge</h2>' +
     '<button class="btn light" id="o_test">🔔 Test-Benachrichtigung</button>' +
     '<button class="btn light" id="o_dctest">💬 Discord testen</button>' +
+    '<button class="btn light" id="o_alarm">⏰ Lauten Alarm testen</button>' +
+    '<button class="btn light" id="o_full">📲 Vollbild-Alarm erlauben</button>' +
+    '<button class="btn light" id="o_fees">💶 Gebühren der Verkaufsplattformen</button>' +
     '<button class="btn light" id="o_bat">🔋 Akku-Optimierung ausschalten</button>' +
     '<button class="btn light" id="o_shop">🌐 Shop-Browser öffnen</button>' +
     '<p class="note" style="margin:6px 8px 0">Im Shop-Browser kannst du Cookie-Banner bestätigen, ein Captcha lösen oder dich anmelden – die Überwachung nutzt diese Cookies danach mit.</p>' +
@@ -766,13 +975,16 @@ function openSettings() {
         $("o_amzrow").hidden = !r.amazonApp;
       });
       $("o_save").onclick = function () {
-        S.settings = Object.assign({}, s, { bg: bg, prodMin: +$("o_pm").value, feedMin: +$("o_fm").value, sound: $("o_sound").checked, browserFallback: $("o_bf").checked, browser: $("o_br").value, amazonApp: $("o_amz").checked, discord: $("o_dc").value.trim() });
+        S.settings = Object.assign({}, s, { quietOn: $("o_quiet").checked, quietFrom: $("o_qf").value || "22:00", quietTo: $("o_qt").value || "07:00", bg: bg, prodMin: +$("o_pm").value, feedMin: +$("o_fm").value, sound: $("o_sound").checked, browserFallback: $("o_bf").checked, browser: $("o_br").value, amazonApp: $("o_amz").checked, discord: $("o_dc").value.trim() });
         saveSettings().then(function () { toast("Gespeichert"); status(); });
         if (bg !== "off") call("askNotifications").catch(function () {});
         closeSheet();
       };
       $("o_test").onclick = function () { call("askNotifications").then(function () { return call("testNotification"); }).then(function (r) { toast(r.shown ? "Gesendet 🦊" : "Benachrichtigungen sind blockiert", !r.shown); }).catch(function (e) { toast(e.message, true); }); };
       $("o_dctest").onclick = function () { var h = $("o_dc").value.trim(); if (!h) { toast("Webhook fehlt", true); return; } call("testDiscord", { hook: h }).then(function (r) { toast(r.result === "ok" ? "Discord: angekommen ✅" : "Discord: " + r.result, r.result !== "ok"); }); };
+      $("o_alarm").onclick = function () { call("askNotifications").then(function () { return call("testAlarm"); }).then(function (r) { toast(r.shown ? "Alarm läuft – tippe auf Stopp" : "Benachrichtigungen sind blockiert", !r.shown); }).catch(function (e) { toast(e.message, true); }); };
+      $("o_full").onclick = function () { call("askFullScreen"); };
+      $("o_fees").onclick = editFees;
       $("o_bat").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
       $("o_shop").onclick = function () { var u = prompt("Welche Seite öffnen?", "https://www.amazon.de"); if (u) call("openInApp", { url: u }); };
       $("o_exp").onclick = exportAll;
@@ -781,7 +993,7 @@ function openSettings() {
     });
 }
 function exportAll() {
-  var data = JSON.stringify({ app: "fox-dealz", v: 1, products: S.products, feeds: S.feeds, keywords: S.keywords, settings: S.settings, lager: LAGER });
+  var data = JSON.stringify({ app: "fox-dealz", v: 1, products: S.products, feeds: S.feeds, keywords: S.keywords, settings: S.settings, lager: LAGER, fees: FEES });
   if (FD) call("shareText", { text: data, title: "Fox Dealz Sicherung" }); else toast("Nur in der App");
 }
 function importAll() {
@@ -790,7 +1002,7 @@ function importAll() {
       try {
         var d = JSON.parse($("i_txt").value);
         if (d.app !== "fox-dealz") throw new Error("Das ist keine Fox-Dealz-Sicherung");
-        S.products = (d.products || []).map(function (p) { p.fresh = true; return p; }); S.keywords = d.keywords || []; S.feeds = d.feeds || S.feeds; LAGER = d.lager || [];
+        S.products = (d.products || []).map(function (p) { p.fresh = true; return p; }); S.keywords = d.keywords || []; S.feeds = d.feeds || S.feeds; LAGER = d.lager || []; if (d.fees) { FEES = d.fees; store("fd_fees", FEES); }
         store("fd_lager", LAGER);
         Promise.all([saveProducts(), saveKeywords(), saveFeeds()]).then(function () { if (d.settings) { S.settings = d.settings; return saveSettings(); } }).then(function () { toast("Wiederhergestellt ✅"); refresh(); });
         closeSheet();
