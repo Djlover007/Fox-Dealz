@@ -243,10 +243,11 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
     <div class="pagehead">🎮 PS Direct</div>
     <div class="pagesub">PlayStation Direct im Blick: Fox Dealz prüft deine Produkte und schlägt <b>laut Alarm</b>, sobald etwas auf Lager ist oder die Warteschlange startet. Kaufen machst du selbst – mit einem Tipp auf die Meldung bist du im Shop.</div>
     <div class="psbar" id="psbar"></div>
-    <div class="psadd"><input id="ps_in" placeholder="PS-Direct-Link einfügen …" inputmode="url"><button id="ps_add">＋ Überwachen</button></div>
+    <div class="psadd"><input id="ps_in" placeholder="PS-Link oder Übersichtsseite …" inputmode="url"><button id="ps_add">＋ Überwachen</button></div>
     <div class="pstools"><input id="ps_q" placeholder="Suchen …"><button id="ps_on">Alle an</button><button id="ps_off">Alle aus</button></div>
     <div class="chips" id="psfilter"></div>
     <div id="pslist"></div>
+    <button class="btn" id="ps_cat">📋 Alle PS5-Produkte laden (Katalog)</button>
     <button class="btn light" id="ps_shop">🌐 PS Direct öffnen (anmelden &amp; Links holen)</button>
     <div class="note">Tipp: In PS Direct auf ein Produkt → Link kopieren oder „Teilen“ → Fox Dealz. Der Schalter rechts schaltet den Alarm für das Produkt an oder aus.</div>
   </section>
@@ -1212,7 +1213,7 @@ function renderPsd() {
   if (!all.length) { box.innerHTML = '<div class="empty">Noch keine PS-Direct-Produkte.<br><br>Link oben einfügen, z. B. von der <b>PS5 Pro</b>, dem <b>Disc-Laufwerk</b> oder einem <b>DualSense</b> in limitierter Edition.</div>'; return; }
   if (!list.length) { box.innerHTML = '<div class="empty">Nichts gefunden.</div>'; return; }
   box.innerHTML = '<div class="pstab"><div class="pshead"><div>Produkt</div><div>Lager</div><div>Geprüft</div><div>Alarm</div></div>' + list.map(function (p) {
-    return '<div class="psrow' + (p.on === false ? " off" : "") + '" data-pso="' + p.id + '"><div><b>' + esc(p.name || "PS-Direct-Produkt") + '</b><code>' + esc(psdCode(p.url)) + (p.price > 0 ? " · " + money(p.price) : "") + (p.error ? " · ⚠️" : "") + '</code></div>' +
+    return '<div class="psrow' + (p.on === false ? " off" : "") + '" data-pso="' + p.id + '"><div><b>' + esc(p.name || "PS-Direct-Produkt") + '</b><code>' + esc(p.sku || psdCode(p.url)) + (p.price > 0 ? " · " + money(p.price) : "") + (p.error ? " · ⚠️" : "") + '</code></div>' +
       '<div>' + psdPill(p.avail) + '</div><div class="tm">' + psdTime(p.lastCheck) + '</div>' +
       '<label class="sw" data-sw="1"><input type="checkbox" data-pst="' + p.id + '"' + (p.on !== false ? " checked" : "") + '><i></i></label></div>';
   }).join("") + '</div>';
@@ -1244,8 +1245,9 @@ function psdAdd(raw) {
     if (/^\d{6,}$/.test(t) || /^[a-z0-9-]+\.\d{6,}$/i.test(t)) { toast("Bitte den ganzen Link einfügen – in PS Direct: Produkt öffnen → Link kopieren", true); return; }
     toast("Das ist kein Link. Bitte den PS-Direct-Link einfügen.", true); return;
   }
-  u = cleanUrl(u);
-  if (!isPsd(u)) { toast("Kein PS-Direct-Link – andere Shops bitte unter Monitor anlegen", true); return; }
+  u = psdClean(u);
+  if (!isPsd(u)) { toast("Kein PlayStation-Link – andere Shops bitte unter Monitor anlegen", true); return; }
+  if (psdIsList(u)) { $("ps_in").value = ""; psdCatalog(u); return; }
   if (S.products.some(function (p) { return p.url === u; })) { toast("Wird schon überwacht", true); return; }
   var p = { id: uid(), url: u, on: true, added: Date.now(), name: "", restock: true, drop: false, auto: true, cart: false, fav: true, loud: true, every: 1, mode: "browser", co: false, autoBuy: false, coMax: 0, target: 0 };
   S.products.unshift(p);
@@ -1253,6 +1255,43 @@ function psdAdd(raw) {
   saveProducts().then(function () { if (FD) checkOne(p.id); });
   toast("🎮 Wird überwacht – Alarm laut, jede Minute");
 }
+
+var PS_SHOP_ALL = "https://www.playstation.com/de-de/consoles/ps5/shop-all/";
+function psdClean(u) { u = cleanUrl(u); try { var x = new URL(u); ["smcid", "emcid", "intcmp"].forEach(function (k) { x.searchParams.delete(k); }); x.hash = ""; return x.toString(); } catch (e) { return u; } }
+function psdIsList(u) { try { var p = new URL(u).pathname.replace(/\/$/, ""); return /shop-all|\/collections|\/(ps5|consoles|accessories)$/.test(p) || /\/de-de$/.test(p); } catch (e) { return false; } }
+function psdCatalog(url) {
+  url = url || PS_SHOP_ALL;
+  if (!FD) { toast("Nur in der Android-App", true); return; }
+  openSheet("📋 PS-Katalog", '<div class="empty">⏳ Lese die Übersichtsseite … (bis zu 40 Sek.)<br><small>' + esc(url) + '</small></div>');
+  call("scanCatalog", { url: url }, 90000).then(function (r) {
+    var items = (r.items || []).filter(function (it) { return it.link; });
+    if (!items.length) {
+      $("sheetbody").innerHTML = '<div class="empty">⚠️ ' + esc(r.error || "Keine Produkte erkannt") + '<br><br>Öffne die Seite einmal über „🌐 PS Direct öffnen“ (Cookies bestätigen), dann nochmal probieren.</div><button class="btn light" id="ps_c_open">🌐 Seite öffnen</button>';
+      $("ps_c_open").onclick = function () { call("openInApp", { url: url }); };
+      return;
+    }
+    var have = {}; S.products.forEach(function (p) { have[p.url.split("?")[0]] = 1; });
+    $("sheetbody").innerHTML = '<p class="pagesub">' + items.length + ' Produkte gefunden. Antippen, was du überwachen willst:</p>' +
+      '<div class="pstools"><button id="ps_c_all">Alle wählen</button><button id="ps_c_none">Keine</button></div>' +
+      items.map(function (it, i) {
+        var dup = have[it.link.split("?")[0]];
+        return '<label class="opt"><div><b style="font-size:14px">' + esc(it.title) + '</b><small>' + (it.sku ? esc(it.sku) + " · " : "") + (it.price > 0 ? money(it.price) + " · " : "") + (it.avail === "in" ? "auf Lager" : it.avail === "out" ? "nicht verfügbar" : "") + (dup ? " · schon drin" : "") + '</small></div><input type="checkbox" class="ps_c" value="' + i + '"' + (dup ? " disabled" : "") + '></label>';
+      }).join("") + '<button class="btn" id="ps_c_add">Ausgewählte überwachen</button>';
+    $("ps_c_all").onclick = function () { [].forEach.call(document.querySelectorAll(".ps_c:not([disabled])"), function (c) { c.checked = true; }); };
+    $("ps_c_none").onclick = function () { [].forEach.call(document.querySelectorAll(".ps_c"), function (c) { c.checked = false; }); };
+    $("ps_c_add").onclick = function () {
+      var sel = [].filter.call(document.querySelectorAll(".ps_c"), function (c) { return c.checked; }).map(function (c) { return items[c.value]; });
+      if (!sel.length) { toast("Nichts ausgewählt", true); return; }
+      sel.forEach(function (it) {
+        S.products.unshift({ id: uid(), url: psdClean(it.link), on: true, added: Date.now(), name: it.title, img: it.img || "", price: it.price > 0 ? it.price : 0, sku: it.sku || "",
+          restock: true, drop: false, auto: true, cart: false, fav: true, loud: true, every: 1, mode: "browser", co: false, autoBuy: false, coMax: 0, target: 0 });
+      });
+      saveProducts(); closeSheet(); toast("🎮 " + sel.length + " Produkte werden überwacht");
+      if (FD) call("checkNow", {}, 600000).then(function (s) { S = s; render(); }).catch(function () {});
+    };
+  }).catch(function (e) { $("sheetbody").innerHTML = '<div class="empty">⚠️ ' + esc(e.message) + '</div>'; });
+}
+$("ps_cat").onclick = function () { psdCatalog(PS_SHOP_ALL); };
 $("ps_add").onclick = function () { psdAdd($("ps_in").value); };
 $("ps_in").onkeydown = function (e) { if (e.key === "Enter") psdAdd($("ps_in").value); };
 $("ps_q").oninput = function () { psQ = $("ps_q").value; renderPsd(); };

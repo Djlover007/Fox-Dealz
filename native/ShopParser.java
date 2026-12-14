@@ -162,7 +162,7 @@ public class ShopParser {
             out = new String[] { "dieser artikel ist aktuell nicht verfügbar", "online ausverkauft", "artikel ist leider nicht mehr verfügbar", "derzeit nicht online verfügbar", "nicht mehr lieferbar" };
             in = new String[] { "in den warenkorb", "lieferung bis", "sofort lieferbar" };
         } else if (host.contains("playstation.com")) {
-            out = new String[] { "nicht vorrätig", "ausverkauft", "out of stock", "derzeit nicht verfügbar", "currently unavailable" };
+            out = new String[] { "nicht vorrätig", "ausverkauft", "out of stock", "derzeit nicht verfügbar", "zurzeit nicht verfügbar", "currently unavailable", "kommt bald" };
             in = new String[] { "in den warenkorb", "add to cart", "jetzt kaufen" };
         } else if (host.contains("nintendo.")) {
             out = new String[] { "derzeit nicht verfügbar", "ausverkauft", "nicht vorrätig" };

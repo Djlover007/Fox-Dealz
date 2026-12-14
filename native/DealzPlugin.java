@@ -215,6 +215,17 @@ public class DealzPlugin extends Plugin {
         }).start();
     }
 
+    /** PlayStation-Übersichtsseite lesen und alle Produkte zurückgeben. */
+    @PluginMethod
+    public void scanCatalog(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) {
+            call.reject("url fehlt");
+            return;
+        }
+        new Thread(() -> resolveJson(call, PsCatalog.scan(getContext(), url))).start();
+    }
+
     @PluginMethod
     public void openUrl(PluginCall call) {
         boolean ok = Checker.openLink(getContext(), call.getString("url", ""), Boolean.TRUE.equals(call.getBoolean("cart", false)));
