@@ -1266,7 +1266,7 @@ function psdCatalog(url) {
   call("scanCatalog", { url: url }, 90000).then(function (r) {
     var items = (r.items || []).filter(function (it) { return it.link; });
     if (!items.length) {
-      $("sheetbody").innerHTML = '<div class="empty">⚠️ ' + esc(r.error || "Keine Produkte erkannt") + '<br><br>Öffne die Seite einmal über „🌐 PS Direct öffnen“ (Cookies bestätigen), dann nochmal probieren.</div><button class="btn light" id="ps_c_open">🌐 Seite öffnen</button>';
+      $("sheetbody").innerHTML = '<div class="empty">⚠️ ' + esc(r.error || "Keine Produkte erkannt") + (r.debug ? '<br><small>' + esc(r.debug) + '</small>' : "") + '<br><br>Öffne die Seite einmal über „🌐 PS Direct öffnen“ (Cookies bestätigen), dann nochmal probieren.</div><button class="btn light" id="ps_c_open">🌐 Seite öffnen</button>';
       $("ps_c_open").onclick = function () { call("openInApp", { url: url }); };
       return;
     }
