@@ -133,6 +133,33 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
 .logrow{font-size:12px;padding:6px 2px;border-bottom:1px solid var(--line);display:flex;gap:8px}
 .logrow:last-child{border:0}.logrow b{flex:none}
 .seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+
+/* PS Direct */
+.psbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 2px 10px}
+.psbar span{font-size:12px;font-weight:700;border-radius:999px;padding:5px 10px;background:var(--chip);color:var(--muted)}
+.psbar span.ok{background:rgba(31,157,85,.16);color:var(--ok)}.psbar span.bad{background:rgba(214,69,69,.15);color:var(--bad)}
+.psadd{display:flex;gap:8px;background:var(--card);border-radius:16px;padding:8px}
+.psadd input{flex:1;min-width:0;border:0;border-radius:12px;padding:12px;font-size:15px;background:var(--chip);color:var(--text);outline:none}
+.psadd button{border:0;border-radius:12px;padding:0 14px;font-size:14px;font-weight:800;background:var(--accent);color:#fff}
+.pstools{display:flex;gap:6px;margin:10px 0;align-items:center}
+.pstools input{flex:1;min-width:0;border:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--card);color:var(--text);outline:none}
+.pstools button{border:0;border-radius:10px;padding:9px 10px;font-size:12px;font-weight:800;background:var(--card);color:var(--text);flex:none}
+.pstab{background:var(--card);border-radius:18px;overflow:hidden}
+.pshead,.psrow{display:grid;grid-template-columns:1fr 92px 52px 50px;gap:8px;align-items:center;padding:11px 12px}
+.pshead{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.psrow{border-bottom:1px solid var(--line)}.psrow:last-child{border:0}
+.psrow.off{opacity:.55}
+.psrow b{display:block;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.psrow code{display:block;font-size:10px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,monospace}
+.psrow .pill{margin:0;text-align:center;font-size:10px;padding:4px 6px}
+.psrow .tm{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sw{position:relative;width:44px;height:26px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw i{position:absolute;inset:0;border-radius:999px;background:var(--chip);transition:.2s}
+.sw i:before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
+.sw input:checked+i{background:var(--ok)}.sw input:checked+i:before{transform:translateX(18px)}
+.psentry{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#0070d1,#003791);color:#fff;border-radius:18px;padding:13px 14px;margin:12px 0 0;border:0;width:100%;text-align:left;font-size:14px}
+.psentry b{display:block;font-size:16px}.psentry span{flex:1;opacity:.92}.psentry i{font-style:normal;font-size:26px}
 </style>
 <script src="version.js"></script>
 </head>
@@ -168,6 +195,7 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
       <div class="act"><button class="solid" id="checkall">🔍 Jetzt prüfen</button><button id="addbtn2">＋ Produkt</button></div>
     </section>
     <div id="warns"></div>
+    <button class="psentry" id="ps_go2"><i>🎮</i><span><b>PS Direct</b><small id="ps_homeinfo" style="font-size:12px">Lager-Alarm für PlayStation Direct</small></span>›</button>
     <h2>Letzte Treffer <button id="clearhits">Leeren</button></h2>
     <div id="hits"></div>
   </section>
@@ -176,7 +204,7 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
   <section id="pg-mon" hidden>
     <div class="pagehead">Monitor</div>
     <div class="pagesub">Produkt-Links aus jedem Shop. Fox Dealz meldet sich bei <b>Restock</b>, <b>Zielpreis</b> oder <b>Preissturz</b>. Tipp: In der Shop-App auf „Teilen“ → Fox Dealz.</div>
-    <div class="chips" id="monfilter"></div>
+    <button class="psentry" id="ps_go1"><i>🎮</i><span><b>PS Direct</b>Lager-Alarm für PlayStation Direct</span>›</button><div style="height:10px"></div><div class="chips" id="monfilter"></div>
     <div id="prods"></div>
   </section>
 
@@ -205,6 +233,19 @@ details.box summary small{color:var(--muted);font-weight:500;font-size:12px}
     <div class="tiles" id="stocktiles"></div>
     <div class="chips" id="stockfilter"></div>
     <div id="stock"></div>
+  </section>
+
+  <!-- PS Direct -->
+  <section id="pg-psd" hidden>
+    <div class="pagehead">🎮 PS Direct</div>
+    <div class="pagesub">PlayStation Direct im Blick: Fox Dealz prüft deine Produkte und schlägt <b>laut Alarm</b>, sobald etwas auf Lager ist oder die Warteschlange startet. Kaufen machst du selbst – mit einem Tipp auf die Meldung bist du im Shop.</div>
+    <div class="psbar" id="psbar"></div>
+    <div class="psadd"><input id="ps_in" placeholder="PS-Direct-Link einfügen …" inputmode="url"><button id="ps_add">＋ Überwachen</button></div>
+    <div class="pstools"><input id="ps_q" placeholder="Suchen …"><button id="ps_on">Alle an</button><button id="ps_off">Alle aus</button></div>
+    <div class="chips" id="psfilter"></div>
+    <div id="pslist"></div>
+    <button class="btn light" id="ps_shop">🌐 PS Direct öffnen (anmelden &amp; Links holen)</button>
+    <div class="note">Tipp: In PS Direct auf ein Produkt → Link kopieren oder „Teilen“ → Fox Dealz. Der Schalter rechts schaltet den Alarm für das Produkt an oder aus.</div>
   </section>
 </div>
 
@@ -311,10 +352,10 @@ function open(url, cart) { if (!url) return; if (!FD) { window.open(url, "_blank
 /* ---------------- Navigation ---------------- */
 function go(p) {
   page = p;
-  ["home", "mon", "alarm", "track", "stock"].forEach(function (x) { $("pg-" + x).hidden = x !== p; });
-  [].forEach.call(document.querySelectorAll("#nav button"), function (b) { b.classList.toggle("on", b.dataset.pg === p); });
+  ["home", "mon", "alarm", "track", "stock", "psd"].forEach(function (x) { $("pg-" + x).hidden = x !== p; });
+  [].forEach.call(document.querySelectorAll("#nav button"), function (b) { b.classList.toggle("on", b.dataset.pg === (p === "psd" ? "mon" : p)); });
   var f = $("fab");
-  f.hidden = p === "track" || p === "home";
+  f.hidden = p === "track" || p === "home" || p === "psd";
   f.textContent = p === "alarm" ? "＋ Suchbegriff" : p === "stock" ? "＋ Kauf" : "＋ Produkt";
   render();
   window.scrollTo(0, 0);
@@ -342,6 +383,7 @@ function render() {
   if (page === "alarm") renderAlarm();
   if (page === "track") renderTrack();
   if (page === "stock") renderStock();
+  if (page === "psd") renderPsd();
 }
 
 function bgText() {
@@ -377,6 +419,8 @@ function renderHome() {
   $("checkall").disabled = !!S.running;
   $("checkall").textContent = S.running ? "⏳ Prüft …" : "🔍 Jetzt prüfen";
   renderWarns();
+  var ps = psdList(), psIn = ps.filter(function (p) { return p.avail === "in" || p.avail === "pre" || p.avail === "queue"; }).length;
+  $("ps_homeinfo").textContent = ps.length ? ps.length + " Produkte · " + psIn + " auf Lager" : "Lager-Alarm für PlayStation Direct";
   var box = $("hits");
   if (!S.hits.length) {
     box.innerHTML = '<div class="empty">Noch keine Treffer.<br><br><b>So geht\'s:</b> Unter <b>Monitor</b> Produkt-Links eintragen (Restock, Zielpreis) oder unter <b>Alarm</b> Suchbegriffe für neue Deals anlegen.</div>';
@@ -1123,6 +1167,104 @@ function checkUpdate(manual) {
 }
 $("updlink").onclick = function (e) { e.preventDefault(); installUpdate(); };
 
+
+/* ---------------- PS Direct ---------------- */
+var psFilter = "alle", psQ = "";
+function isPsd(u) { return /(^|\.)playstation\.com$/.test(host(u)); }
+function psdList() { return S.products.filter(function (p) { return isPsd(p.url); }); }
+function psdCode(u) {
+  try { var x = new URL(u), seg = x.pathname.split("/").filter(Boolean).pop() || ""; var m = seg.match(/(\d{6,})$/); return m ? m[1] : seg; } catch (e) { return ""; }
+}
+function psdPill(a) {
+  if (a === "in") return '<span class="pill in">auf Lager</span>';
+  if (a === "pre") return '<span class="pill pre">vorbestellbar</span>';
+  if (a === "queue") return '<span class="pill queue">Warteschlange</span>';
+  if (a === "out") return '<span class="pill out">ausverkauft</span>';
+  return '<span class="pill">unklar</span>';
+}
+function psdTime(t) { if (!t) return "–"; var d = new Date(t); return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+function renderPsd() {
+  var all = psdList();
+  var bg = S.settings.bg || "work";
+  var bar = [];
+  bar.push('<span class="' + (bg === "service" && S.service ? "ok" : bg === "off" ? "bad" : "") + '">● ' + (bg === "service" ? (S.service ? "Dauerüberwachung" : "Dienst startet …") : bg === "work" ? "Sparmodus 15 Min." : "Hintergrund aus") + '</span>');
+  bar.push('<span class="' + (ST.notifications === false ? "bad" : "ok") + '">● Meldungen ' + (ST.notifications === false ? "aus" : "an") + '</span>');
+  bar.push('<span class="' + (S.running ? "ok" : "") + '">● ' + (S.running ? "prüft gerade" : "geprüft " + ago(S.lastRun)) + '</span>');
+  $("psbar").innerHTML = bar.join("") + (bg !== "service" ? '<span class="bad" id="ps_svc" style="cursor:pointer">⚡ Dauerüberwachung an</span>' : "");
+  if ($("ps_svc")) $("ps_svc").onclick = function () {
+    if (!FD) { toast("Nur in der Android-App", true); return; }
+    S.settings.bg = "service"; saveSettings().then(function () { toast("⚡ Dauerüberwachung läuft – PS-Direct-Produkte werden jede Minute geprüft"); });
+  };
+  var inN = all.filter(function (p) { return p.avail === "in" || p.avail === "pre" || p.avail === "queue"; }).length;
+  var onN = all.filter(function (p) { return p.on !== false; }).length;
+  chips("psfilter", [["alle", "Alle (" + all.length + ")"], ["in", "Auf Lager (" + inN + ")"], ["on", "Aktiv (" + onN + ")"]], psFilter, function (v) { psFilter = v; });
+  var q = psQ.toLowerCase();
+  var list = all.filter(function (p) {
+    if (psFilter === "in" && !(p.avail === "in" || p.avail === "pre" || p.avail === "queue")) return false;
+    if (psFilter === "on" && p.on === false) return false;
+    if (q && ((p.name || "") + " " + p.url).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  var box = $("pslist");
+  if (!all.length) { box.innerHTML = '<div class="empty">Noch keine PS-Direct-Produkte.<br><br>Link oben einfügen, z. B. von der <b>PS5 Pro</b>, dem <b>Disc-Laufwerk</b> oder einem <b>DualSense</b> in limitierter Edition.</div>'; return; }
+  if (!list.length) { box.innerHTML = '<div class="empty">Nichts gefunden.</div>'; return; }
+  box.innerHTML = '<div class="pstab"><div class="pshead"><div>Produkt</div><div>Lager</div><div>Geprüft</div><div>Alarm</div></div>' + list.map(function (p) {
+    return '<div class="psrow' + (p.on === false ? " off" : "") + '" data-pso="' + p.id + '"><div><b>' + esc(p.name || "PS-Direct-Produkt") + '</b><code>' + esc(psdCode(p.url)) + (p.price > 0 ? " · " + money(p.price) : "") + (p.error ? " · ⚠️" : "") + '</code></div>' +
+      '<div>' + psdPill(p.avail) + '</div><div class="tm">' + psdTime(p.lastCheck) + '</div>' +
+      '<label class="sw" data-sw="1"><input type="checkbox" data-pst="' + p.id + '"' + (p.on !== false ? " checked" : "") + '><i></i></label></div>';
+  }).join("") + '</div>';
+  [].forEach.call(box.querySelectorAll("[data-pst]"), function (c) {
+    c.onclick = function (e) { e.stopPropagation(); };
+    c.onchange = function () { var p = findP(c.dataset.pst); if (!p) return; p.on = c.checked; saveProducts(); toast(c.checked ? "🔔 Alarm an" : "🔕 Alarm aus"); };
+  });
+  [].forEach.call(box.querySelectorAll("[data-sw]"), function (l) { l.onclick = function (e) { e.stopPropagation(); }; });
+  bind(box, "[data-pso]", function (b) { psdMenu(findP(b.dataset.pso)); });
+}
+function psdMenu(p) {
+  if (!p) return;
+  openSheet(p.name || "PS-Direct-Produkt",
+    '<div class="form"><div class="prev" style="margin-top:0"><div class="im" style="' + (p.img ? "background-image:url('" + esc(p.img) + "')" : "") + '"></div><div>' + psdPill(p.avail) + (p.price > 0 ? " " + money(p.price) : "") +
+    '<br><small>Geprüft ' + ago(p.lastCheck) + (p.error ? '<br>⚠️ ' + esc(p.error) : "") + '</small></div></div>' +
+    '<p class="h">' + esc(p.url) + '</p></div>' +
+    '<button class="btn" id="ps_m_open">🛍️ Im Shop öffnen</button><button class="btn light" id="ps_m_chk">🔄 Jetzt prüfen</button>' +
+    '<button class="btn light" id="ps_m_edit">⚙️ Alarm-Einstellungen</button><button class="btn light" id="ps_m_del" style="color:var(--bad)">🗑 Löschen</button>', function () {
+      $("ps_m_open").onclick = function () { closeSheet(); if (FD) call("openInApp", { url: p.url }); else open(p.url); };
+      $("ps_m_chk").onclick = function () { closeSheet(); checkOne(p.id); };
+      $("ps_m_edit").onclick = function () { editProduct(p); };
+      $("ps_m_del").onclick = function () { if (!confirm("„" + (p.name || p.url) + "“ löschen?")) return; S.products = S.products.filter(function (x) { return x.id !== p.id; }); saveProducts(); closeSheet(); };
+    });
+}
+function psdAdd(raw) {
+  var t = String(raw || "").trim();
+  var u = firstUrl(t);
+  if (!u) {
+    if (/^\d{6,}$/.test(t) || /^[a-z0-9-]+\.\d{6,}$/i.test(t)) { toast("Bitte den ganzen Link einfügen – in PS Direct: Produkt öffnen → Link kopieren", true); return; }
+    toast("Das ist kein Link. Bitte den PS-Direct-Link einfügen.", true); return;
+  }
+  u = cleanUrl(u);
+  if (!isPsd(u)) { toast("Kein PS-Direct-Link – andere Shops bitte unter Monitor anlegen", true); return; }
+  if (S.products.some(function (p) { return p.url === u; })) { toast("Wird schon überwacht", true); return; }
+  var p = { id: uid(), url: u, on: true, added: Date.now(), name: "", restock: true, drop: false, auto: true, cart: false, fav: true, loud: true, every: 1, mode: "browser", co: false, autoBuy: false, coMax: 0, target: 0 };
+  S.products.unshift(p);
+  $("ps_in").value = "";
+  saveProducts().then(function () { if (FD) checkOne(p.id); });
+  toast("🎮 Wird überwacht – Alarm laut, jede Minute");
+}
+$("ps_add").onclick = function () { psdAdd($("ps_in").value); };
+$("ps_in").onkeydown = function (e) { if (e.key === "Enter") psdAdd($("ps_in").value); };
+$("ps_q").oninput = function () { psQ = $("ps_q").value; renderPsd(); };
+function psdAll(on) {
+  var n = 0;
+  psdList().forEach(function (p) { if ((p.on !== false) !== on) { p.on = on; n++; } });
+  if (!n) { toast(on ? "Schon alle an" : "Schon alle aus"); return; }
+  saveProducts(); toast(on ? "🔔 " + n + "× Alarm an" : "🔕 " + n + "× Alarm aus");
+}
+$("ps_on").onclick = function () { psdAll(true); };
+$("ps_off").onclick = function () { psdAll(false); };
+$("ps_shop").onclick = function () { var u = "https://direct.playstation.com/de-de"; if (FD) call("openInApp", { url: u }); else window.open(u, "_blank"); };
+$("ps_go1").onclick = function () { go("psd"); };
+$("ps_go2").onclick = function () { go("psd"); };
+
 /* ---------------- Start ---------------- */
 $("checkall").onclick = function () {
   if (!FD) { toast("Nur in der Android-App", true); return; }
@@ -1131,7 +1273,7 @@ $("checkall").onclick = function () {
 };
 $("clearhits").onclick = function () { if (!S.hits.length || !confirm("Alle Treffer aus der Liste löschen?")) return; call("clearHits").then(refresh); };
 
-function handleShared(t) { if (!t) return; var u = firstUrl(t); if (u) { go("mon"); addProduct(u); } }
+function handleShared(t) { if (!t) return; var u = firstUrl(t); if (!u) return; if (isPsd(u)) { go("psd"); psdAdd(u); return; } go("mon"); addProduct(u); }
 if (FD) {
   FD.on("changed", refreshSoon);
   FD.on("shared", function (e) { handleShared(e.text); });
