@@ -39,7 +39,7 @@ public class Checker {
     static final Object LOCK_SAVE = new Object();
     /** Werte, die die Überwachung misst (die App überschreibt sie beim Speichern nicht). */
     public static final String[] MEASURED = { "price", "currency", "avail", "rawAvail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert", "log", "note",
-        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast" };
+        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast", "coLast" };
 
     /** Wird aufgerufen, wenn sich Daten geändert haben (App aktualisiert dann die Anzeige). */
     public static volatile Runnable onChange;
@@ -397,8 +397,15 @@ public class Checker {
             if (why.length() > 0) {
                 p.put("lastAlert", now);
                 String name = p.optString("name", ShopParser.host(url));
+                double coMax = -1;
+                if (p.optBoolean("co", false) && !"drop".equals(kind) && now - p.optLong("coLast", 0) > 10 * 60_000L) {
+                    coMax = p.optDouble("coMax", 0);
+                    if (coMax <= 0 && target > 0) coMax = target + 15;
+                    if (coMax < 0) coMax = 0;
+                    p.put("coLast", now);
+                }
                 alert(c, s, kind, why.toString().trim(), name, name + (price > 0 ? " – " + money(price) : ""), url, price, ShopParser.host(url), p.optString("img"),
-                    p.optString("id"), p.optBoolean("cart", true), p.optBoolean("loud", false), p.optBoolean("fav", false), p.optBoolean("auto", false));
+                    p.optString("id"), p.optBoolean("cart", true), p.optBoolean("loud", false) || coMax >= 0, p.optBoolean("fav", false), p.optBoolean("auto", false), coMax);
             }
 
             if (amazon && p.optBoolean("eu", false)) euCompare(c, p, s);
@@ -596,11 +603,24 @@ public class Checker {
 
     static void alert(Context c, JSONObject s, String kind, String title, String name, String text, String url, double price, String shop, String img, String ref,
                       boolean cart, boolean loud, boolean important, boolean auto) {
+        alert(c, s, kind, title, name, text, url, price, shop, img, ref, cart, loud, important, auto, -1);
+    }
+
+    /** coMax >= 0: Checkout-Assistent anbieten bzw. starten (0 = ohne Preislimit). */
+    static void alert(Context c, JSONObject s, String kind, String title, String name, String text, String url, double price, String shop, String img, String ref,
+                      boolean cart, boolean loud, boolean important, boolean auto, double coMax) {
         boolean quiet = quietNow(s) && !important;
         addHit(c, kind, title, name, url, price, shop, img, ref, quiet);
+        if (coMax >= 0 && appVisible && !CheckoutActivity.open) {
+            try {
+                c.startActivity(CheckoutActivity.intent(c, url, coMax));
+                auto = false;
+            } catch (Exception ignored) {
+            }
+        }
         if (!quiet) {
-            if (loud) notifyAlarm(c, title, text, url, cart);
-            else notifyHit(c, title, text, url, cart, s);
+            if (loud) notifyAlarm(c, title, text, url, cart, coMax);
+            else notifyHit(c, title, text, url, cart, s, coMax);
             discord(s, "🦊 **" + title + "**\n" + text + "\n" + url);
             if (auto && appVisible) openLink(c, url, cart);
         }
@@ -717,6 +737,10 @@ public class Checker {
     static int nid = (int) (System.currentTimeMillis() % 100000);
 
     public static boolean notifyHit(Context c, String title, String text, String url, boolean cart, JSONObject s) {
+        return notifyHit(c, title, text, url, cart, s, -1);
+    }
+
+    public static boolean notifyHit(Context c, String title, String text, String url, boolean cart, JSONObject s, double coMax) {
         try {
             channels(c);
             if (!notificationsAllowed(c)) return false;
@@ -732,7 +756,11 @@ public class Checker {
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setAutoCancel(true)
                 .setColor(0xFFF28C28);
-            if (open != null) b.setContentIntent(PendingIntent.getActivity(c, id * 3, open, flags));
+            if (coMax >= 0) {
+                PendingIntent co = PendingIntent.getActivity(c, id * 3 + 50000, CheckoutActivity.intent(c, url, coMax), flags);
+                b.setContentIntent(co);
+                b.addAction(0, "🛒 Checkout", co);
+            } else if (open != null) b.setContentIntent(PendingIntent.getActivity(c, id * 3, open, flags));
             Intent cartI = cart ? linkIntent(c, url, true) : null;
             if (cartI != null && ShopParser.host(url).contains("amazon.")) b.addAction(0, "🛒 Warenkorb", PendingIntent.getActivity(c, id * 3 + 1, cartI, flags));
             Intent app = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
@@ -748,12 +776,16 @@ public class Checker {
 
     /** Lauter Alarm: Vollbild (wenn erlaubt) und Ton, der sich wiederholt, bis du reagierst. */
     public static boolean notifyAlarm(Context c, String title, String text, String url, boolean cart) {
+        return notifyAlarm(c, title, text, url, cart, -1);
+    }
+
+    public static boolean notifyAlarm(Context c, String title, String text, String url, boolean cart, double coMax) {
         try {
             channels(c);
             if (!notificationsAllowed(c)) return false;
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
             Intent full = new Intent(c, AlarmActivity.class);
-            full.putExtra("title", title).putExtra("text", text).putExtra("url", url).putExtra("cart", cart);
+            full.putExtra("title", title).putExtra("text", text).putExtra("url", url).putExtra("cart", cart).putExtra("coMax", coMax);
             full.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent pi = PendingIntent.getActivity(c, 4242, full, flags);
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_ALARM)
@@ -774,7 +806,7 @@ public class Checker {
             android.app.Notification n = b.build();
             n.flags |= android.app.Notification.FLAG_INSISTENT;
             NotificationManagerCompat.from(c).notify(ALARM_ID, n);
-            if (appVisible) {
+            if (appVisible && !CheckoutActivity.open) {
                 try {
                     c.startActivity(full);
                 } catch (Exception ignored) {
@@ -782,7 +814,7 @@ public class Checker {
             }
             return true;
         } catch (Exception e) {
-            return notifyHit(c, title, text, url, cart, null);
+            return notifyHit(c, title, text, url, cart, null, coMax);
         }
     }
 

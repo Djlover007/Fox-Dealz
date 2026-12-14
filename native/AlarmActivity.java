@@ -62,6 +62,14 @@ public class AlarmActivity extends Activity {
         d.setPadding(0, 0, 0, 60);
         root.addView(d);
 
+        double coMax = getIntent().getDoubleExtra("coMax", -1);
+        if (coMax >= 0 && url != null) {
+            root.addView(button("🛒 Checkout starten", 0xFFFFD23F, 0xFF5A4300, v -> {
+                Checker.stopAlarm(this);
+                startActivity(CheckoutActivity.intent(this, url, coMax));
+                finish();
+            }));
+        }
         root.addView(button(cart && url != null && ShopParser.host(url).contains("amazon.") ? "🛒 Zum Warenkorb" : "Jetzt öffnen", 0xFFFFFFFF, 0xFFC2361F, v -> {
             Checker.stopAlarm(this);
             Checker.openLink(this, url, cart);

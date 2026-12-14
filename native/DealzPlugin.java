@@ -550,4 +550,15 @@ public class DealzPlugin extends Plugin {
             return true;
         }
     }
+
+    /** Checkout-Assistent von Hand starten (auch zum Testen: er klickt nie selbst auf „Kaufen“). */
+    @PluginMethod
+    public void startCheckout(PluginCall call) {
+        try {
+            getContext().startActivity(CheckoutActivity.intent(getContext(), call.getString("url", ""), call.getDouble("max", 0.0)));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
 }

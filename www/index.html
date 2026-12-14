@@ -375,10 +375,11 @@ function renderHome() {
     return '<div class="card"><div class="im" style="' + (h.img ? "background-image:url('" + esc(h.img) + "')" : "") + '">' + (h.img ? "" : h.kind === "feed" ? "🔔" : "🏷️") + '</div><div class="t">' +
       '<span class="pill hit">' + esc(h.title) + '</span>' + (h.quiet ? '<span class="pill">🌙 Ruhezeit</span>' : "") + '<b class="n">' + esc(h.name) + '</b>' +
       '<div class="pr">' + (h.price > 0 ? money(h.price) : "") + '<small>' + esc(h.shop || "") + " · " + ago(h.t) + '</small></div>' +
-      '<div class="row"><button class="go" data-o="' + i + '">Öffnen</button>' + (amz ? '<button data-c="' + i + '">🛒 Warenkorb</button>' : "") + '<button data-b="' + i + '">✔ Gekauft</button></div></div></div>';
+      '<div class="row"><button class="go" data-o="' + i + '">Öffnen</button>' + (findP(h.ref) && findP(h.ref).co ? '<button data-hco="' + i + '">🛒 Checkout</button>' : amz ? '<button data-c="' + i + '">🛒 Warenkorb</button>' : "") + '<button data-b="' + i + '">✔ Gekauft</button></div></div></div>';
   }).join("");
   bind(box, "[data-o]", function (b) { open(S.hits[b.dataset.o].url); });
   bind(box, "[data-c]", function (b) { open(S.hits[b.dataset.c].url, true); });
+  bind(box, "[data-hco]", function (b) { startCheckout(findP(S.hits[b.dataset.hco].ref)); });
   bind(box, "[data-b]", function (b) { var h = S.hits[b.dataset.b]; editStock(null, { name: h.name, shop: h.shop, ek: h.price > 0 ? h.price : "", url: h.url }); });
 }
 
@@ -417,6 +418,7 @@ function prodCard(p) {
   if (p.eu) flags.push("EU-Vergleich");
   if (p.wh) flags.push("Warehouse");
   if (p.loud) flags.push("⏰ laut");
+  if (p.co) flags.push("🛒 Checkout" + (p.coMax > 0 ? " bis " + money(p.coMax) : ""));
   var hit = p.target > 0 && p.price > 0 && p.price <= p.target && p.avail !== "out";
   return '<div class="card ' + cls + '" data-id="' + p.id + '">' +
     '<button class="star ' + (p.fav ? "on" : "") + '" data-fav="' + p.id + '">★</button>' +
@@ -430,7 +432,7 @@ function prodCard(p) {
     (p.eu && p.euBestP > 0 ? '<div class="meta">🇪🇺 Günstigstes Land: <b>' + esc(euName(p.euBest)) + " " + money(p.euBestP) + '</b></div>' : "") +
     (p.wh && p.whPrice > 0 ? '<div class="meta">♻️ Gebraucht ab <b>' + money(p.whPrice) + "</b> " + esc(p.whCond || "") + '</div>' : "") +
     '<div class="meta">' + esc(flags.join(" · ")) + '</div>' +
-    '<div class="row"><button class="go" data-o="' + p.id + '">Öffnen</button>' + (amz ? '<button data-c="' + p.id + '">🛒</button>' : "") + '<button data-chk="' + p.id + '">🔄</button><button data-e="' + p.id + '">✏️</button></div></div></div>';
+    '<div class="row"><button class="go" data-o="' + p.id + '">Öffnen</button>' + (amz ? '<button data-c="' + p.id + '">🛒</button>' : "") + (p.co ? '<button data-co="' + p.id + '">🛒 Checkout</button>' : "") + '<button data-chk="' + p.id + '">🔄</button><button data-e="' + p.id + '">✏️</button></div></div></div>';
 }
 
 function bindProd(box) {
@@ -439,7 +441,15 @@ function bindProd(box) {
   bind(box, "[data-e]", function (b) { editProduct(findP(b.dataset.e)); });
   bind(box, "[data-fav]", function (b) { var p = findP(b.dataset.fav); p.fav = !p.fav; saveProducts(); });
   bind(box, "[data-chk]", function (b) { checkOne(b.dataset.chk); });
+  bind(box, "[data-co]", function (b) { startCheckout(findP(b.dataset.co)); });
   bind(box, ".card[data-id]", function (b) { showHistory(findP(b.dataset.id)); });
+}
+
+function startCheckout(p) {
+  if (!p) return;
+  if (!FD) { toast("Nur in der Android-App", true); return; }
+  var max = p.coMax > 0 ? p.coMax : p.target > 0 ? p.target + 15 : 0;
+  call("startCheckout", { url: p.url, max: max }).catch(function (e) { toast(e.message, true); });
 }
 
 function checkOne(id) {
@@ -476,6 +486,8 @@ function prodForm(p) {
     '<div class="opt"><div>Warenkorb-Knopf<small>Amazon: Meldung mit „🛒 Warenkorb“</small></div><input type="checkbox" id="f_cart"' + (p.cart !== false ? " checked" : "") + '></div>' +
     '<div class="opt"><div>⭐ Favorit<small>Wird auch in der Ruhezeit gemeldet</small></div><input type="checkbox" id="f_fav"' + (p.fav ? " checked" : "") + '></div>' +
     '<div class="opt"><div>⏰ Lauter Alarm<small>Klingelt wie ein Wecker, auch auf dem Sperrbildschirm</small></div><input type="checkbox" id="f_loud"' + (p.loud ? " checked" : "") + '></div>' +
+    '<div class="opt"><div>🛒 Checkout-Assistent<small>Bei Restock/Zielpreis: legt in den Warenkorb, geht zur Kasse und markiert „Kaufen“. Den letzten Tipp machst du.</small></div><input type="checkbox" id="f_co"' + (p.co ? " checked" : "") + '></div>' +
+    '<label class="l">Checkout nur bis Gesamtbetrag inkl. Versand (€)</label><input id="f_coMax" inputmode="decimal" value="' + (p.coMax > 0 ? String(p.coMax).replace(".", ",") : "") + '" placeholder="leer = Zielpreis + 15 €">' +
     '<label class="l">Variante (optional)</label><input id="f_variant" value="' + esc(p.variant || "") + '" placeholder="z. B. 2 TB, schwarz, 44">' +
     '<div id="f_varlist"></div>' +
     '<div id="f_amz"' + (isAmz(p.url || "") ? "" : " hidden") + '><div class="sub">Amazon</div>' +
@@ -500,6 +512,8 @@ function readForm(p) {
   p.fav = $("f_fav").checked;
   p.mode = $("f_mode").value;
   p.loud = $("f_loud").checked;
+  p.co = $("f_co").checked;
+  p.coMax = num($("f_coMax").value);
   p.variant = $("f_variant").value.trim();
   p.amzOnly = $("f_amzOnly").checked;
   p.fba = $("f_fba").checked;
@@ -751,9 +765,11 @@ function showHistory(p) {
     '<div class="form">' + (rows.length ? rows.slice(0, 60).map(function (h) { return '<div class="hrow"><span>' + dateStr(h[0]) + '</span><span><span class="pill ' + h[2] + '">' + availTxt(h[2]) + "</span> <b>" + money(h[1]) + "</b></span></div>"; }).join("") : '<p class="h">Noch kein Verlauf.</p>') + '</div>' +
     euTable(p) + logHtml(p) +
     '<div class="two"><button class="btn" id="hh_o">Öffnen</button><button class="btn light" id="hh_e">✏️ Bearbeiten</button></div>' +
+    '<button class="btn light" id="hh_co">🛒 Checkout testen</button><p class="note" style="margin-top:6px">Läuft bis zur Bestellübersicht und markiert den Kauf-Knopf – kauft nicht selbst.</p>' +
     '<button class="btn light" id="hh_dbg">🧪 Seite an Claude schicken</button><p class="note" style="margin-top:6px">Wenn Preis oder Lager falsch erkannt werden: Seite als Datei teilen und mir in den Chat schicken.</p>', function () {
       $("hh_o").onclick = function () { open(p.url); };
       $("hh_dbg").onclick = function () { debugPage(p.url, p.mode, p); };
+      $("hh_co").onclick = function () { startCheckout(p); };
       $("hh_e").onclick = function () { editProduct(p); };
       bind($("sheetbody"), "[data-eu]", function (b) { open(b.dataset.eu); });
     });

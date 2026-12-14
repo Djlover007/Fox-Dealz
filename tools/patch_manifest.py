@@ -55,6 +55,15 @@ app_parts = """        <service
                 android:resource="@xml/dealz_widget_info" />
         </receiver>
         <activity
+            android:name=".CheckoutActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
             android:name=".ShopBrowserActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
