@@ -39,7 +39,8 @@ public class Checker {
     static final Object LOCK_SAVE = new Object();
     /** Werte, die die Überwachung misst (die App überschreibt sie beim Speichern nicht). */
     public static final String[] MEASURED = { "price", "currency", "avail", "rawAvail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert", "log", "note",
-        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast", "coLast" };
+        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast", "coLast", "autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart" };
+    static final java.util.Set<String> KEEP = new java.util.HashSet<>(java.util.Arrays.asList("autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart"));
 
     /** Wird aufgerufen, wenn sich Daten geändert haben (App aktualisiert dann die Anzeige). */
     public static volatile Runnable onChange;
@@ -222,9 +223,15 @@ public class Checker {
             if (o != null && p.optString("id").equals(o.optString("id"))) {
                 try {
                     // Einstellungen aus der App behalten, Messwerte vom Durchlauf übernehmen
-                    for (String k : MEASURED)
+                    for (String k : MEASURED) {
+                        if (KEEP.contains(k)) {
+                            // Kauf-Markierungen nie zurücksetzen (Schutz vor Doppelkauf)
+                            if (p.has(k) && !o.has(k)) o.put(k, p.get(k));
+                            continue;
+                        }
                         if (p.has(k)) o.put(k, p.get(k));
                         else o.remove(k);
+                    }
                     if (o.optString("name").isEmpty()) o.put("name", p.optString("name"));
                     if (o.optString("img").isEmpty()) o.put("img", p.optString("img"));
                     list.put(i, o);
@@ -233,6 +240,24 @@ public class Checker {
                 put(c, "products", list);
                 return;
             }
+        }
+    }
+
+    /** Kaufstart sofort dauerhaft speichern (falls die App mittendrin beendet wird). */
+    static void markBuyStart(Context c, String id, long t) {
+        synchronized (LOCK_SAVE) {
+            JSONArray list = arr(c, "products");
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject o = list.optJSONObject(i);
+                if (o != null && id.equals(o.optString("id"))) {
+                    try {
+                        o.put("buyStart", t);
+                        list.put(i, o);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            put(c, "products", list);
         }
     }
 
@@ -397,6 +422,19 @@ public class Checker {
             if (why.length() > 0) {
                 p.put("lastAlert", now);
                 String name = p.optString("name", ShopParser.host(url));
+                // Auto-Kauf: vollautomatisch im Hintergrund (nur mit Limit, nur einmal)
+                boolean autoBuy = p.optBoolean("autoBuy", false) && p.optLong("autoBuyDone", 0) == 0 && p.optDouble("coMax", 0) > 0
+                    && isAvail && ("restock".equals(kind) || "price".equals(kind)) && !AutoBuyer.busy(p.optString("id"))
+                    && now - p.optLong("buyStart", 0) > 15 * 60_000L;
+                if (autoBuy) {
+                    String name0 = p.optString("name", ShopParser.host(url));
+                    addHit(c, kind, why.toString().trim() + " → Auto-Kauf startet", name0, url, price, ShopParser.host(url), p.optString("img"), p.optString("id"), false);
+                    discord(s, "🦊 **Auto-Kauf startet**\n" + name0 + (price > 0 ? " – " + money(price) : "") + "\n" + url);
+                    p.put("buyStart", now);
+                    markBuyStart(c, p.optString("id"), now);
+                    AutoBuyer.start(c, p.optString("id"), name0, url, p.optDouble("coMax", 0), p.optString("img"));
+                    p.put("lastAlert", now);
+                } else {
                 double coMax = -1;
                 if (p.optBoolean("co", false) && !"drop".equals(kind) && now - p.optLong("coLast", 0) > 10 * 60_000L) {
                     coMax = p.optDouble("coMax", 0);
@@ -406,6 +444,7 @@ public class Checker {
                 }
                 alert(c, s, kind, why.toString().trim(), name, name + (price > 0 ? " – " + money(price) : ""), url, price, ShopParser.host(url), p.optString("img"),
                     p.optString("id"), p.optBoolean("cart", true), p.optBoolean("loud", false) || coMax >= 0, p.optBoolean("fav", false), p.optBoolean("auto", false), coMax);
+                }
             }
 
             if (amazon && p.optBoolean("eu", false)) euCompare(c, p, s);

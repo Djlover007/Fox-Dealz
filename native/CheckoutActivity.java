@@ -46,6 +46,9 @@ public class CheckoutActivity extends Activity {
     long started = 0;
     boolean finished = false;
     int working = 0;
+    int stageTicks = 0;
+    String lastStage = "";
+    String productUrl = "";
 
     static String shopOf(String host) {
         if (host.contains("amazon.")) return "amazon";
@@ -81,11 +84,14 @@ public class CheckoutActivity extends Activity {
         shop = shopOf(host);
         cartUrl = cartOf(host);
         String start = url;
+        productUrl = url == null ? "" : url;
         if ("amazon".equals(shop)) {
             String asin = ShopParser.asin(url);
             if (!asin.isEmpty()) {
                 start = "https://www." + host + "/gp/aws/cart/add.html?ASIN.1=" + asin + "&Quantity.1=1";
                 stage = "amzadd";
+                productUrl = "https://www." + host + "/dp/" + asin;
+                cartUrl = "https://www." + host + "/gp/cart/view.html";
             }
         }
         engine = loadEngine();
@@ -205,6 +211,19 @@ public class CheckoutActivity extends Activity {
         String state = r.optString("state", "working");
         String msg = r.optString("msg", "");
         if (r.has("stage")) stage = r.optString("stage");
+        if (stage.equals(lastStage)) stageTicks++;
+        else {
+            stageTicks = 0;
+            lastStage = stage;
+        }
+        // Amazon: klappt die Warenkorb-Seite nicht, über die Produktseite gehen
+        if ("amzadd".equals(stage) && stageTicks > 6 && !productUrl.isEmpty()) {
+            stage = "product";
+            stageTicks = 0;
+            setStatus("⏳ Versuche es über die Produktseite …", 0xFFF05A28);
+            web.loadUrl(productUrl);
+            return;
+        }
         if ("final".equals(state)) {
             finished = true;
             setStatus("✅ " + msg, 0xFF1F9D55);

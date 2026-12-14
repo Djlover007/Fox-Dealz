@@ -297,7 +297,7 @@ function cleanUrl(u) {
 var refreshT;
 function refresh() {
   if (!FD) { render(); return Promise.resolve(); }
-  return call("getState").then(function (s) { S = s; S.products = S.products || []; S.feeds = S.feeds || []; S.keywords = S.keywords || []; S.hits = S.hits || []; S.feedItems = S.feedItems || {}; S.settings = S.settings || {}; render(); }).catch(function () {});
+  return call("getState").then(function (s) { S = s; S.products = S.products || []; S.feeds = S.feeds || []; S.keywords = S.keywords || []; S.hits = S.hits || []; S.feedItems = S.feedItems || {}; S.settings = S.settings || {}; importBought(); render(); }).catch(function () {});
 }
 function refreshSoon() { clearTimeout(refreshT); refreshT = setTimeout(refresh, 300); }
 function saveProducts() { render(); return call("saveProducts", { list: S.products }).catch(function (e) { toast(e.message, true); }); }
@@ -349,6 +349,18 @@ function bgText() {
   if (bg === "service") return S.service ? "Dauerüberwachung aktiv" : "Dauerüberwachung startet …";
   if (bg === "work") return "Sparmodus (ca. alle 15 Min.)";
   return "Nur wenn die App offen ist";
+}
+
+function importBought() {
+  var seen = load("fd_bought_seen", []), changed = false;
+  (S.hits || []).forEach(function (h) {
+    if (h.kind !== "bought" || seen.indexOf(h.t) >= 0) return;
+    seen.push(h.t);
+    LAGER.push({ id: uid(), name: h.name, shop: h.shop, qty: 1, ek: h.price > 0 ? h.price : "", vk: "", fees: "", ship: "", platform: "", buyer: "", soldDate: "",
+      date: new Date(h.t).toISOString().slice(0, 10), status: "bestellt", note: "Auto-Kauf" + (/prüfen/.test(h.title) ? " – bitte prüfen" : ""), url: h.url, photo: false });
+    changed = true;
+  });
+  if (changed) { store("fd_bought_seen", seen.slice(-200)); store("fd_lager", LAGER); toast("🛒 Auto-Kauf ins Lager übernommen"); }
 }
 
 function renderHome() {
@@ -419,6 +431,7 @@ function prodCard(p) {
   if (p.wh) flags.push("Warehouse");
   if (p.loud) flags.push("⏰ laut");
   if (p.co) flags.push("🛒 Checkout" + (p.coMax > 0 ? " bis " + money(p.coMax) : ""));
+  if (p.autoBuy) flags.push(p.autoBuyDone ? "🤖 Auto-Kauf erledigt" : "🤖 AUTO-KAUF bis " + money(p.coMax));
   var hit = p.target > 0 && p.price > 0 && p.price <= p.target && p.avail !== "out";
   return '<div class="card ' + cls + '" data-id="' + p.id + '">' +
     '<button class="star ' + (p.fav ? "on" : "") + '" data-fav="' + p.id + '">★</button>' +
@@ -428,6 +441,7 @@ function prodCard(p) {
     '<div class="pr">' + (p.price > 0 ? money(p.price) : "–") + '<small>' + (p.on === false ? "pausiert" : "geprüft " + ago(p.lastCheck)) + '</small></div>' +
     (p.error ? '<div class="meta e">⚠️ ' + esc(p.error) + '</div>' : "") +
     (p.note ? '<div class="meta e">ℹ️ ' + esc(p.note) + '</div>' : "") +
+    (p.buyMsg ? '<div class="meta"><b>' + esc(p.buyMsg) + '</b> · ' + ago(p.buyLast) + '</div>' : "") +
     (isAmz(p.url) && p.seller ? '<div class="meta">Verkauf: ' + esc(p.seller) + (p.shipper && p.shipper !== p.seller ? " · Versand: " + esc(p.shipper) : "") + '</div>' : "") +
     (p.eu && p.euBestP > 0 ? '<div class="meta">🇪🇺 Günstigstes Land: <b>' + esc(euName(p.euBest)) + " " + money(p.euBestP) + '</b></div>' : "") +
     (p.wh && p.whPrice > 0 ? '<div class="meta">♻️ Gebraucht ab <b>' + money(p.whPrice) + "</b> " + esc(p.whCond || "") + '</div>' : "") +
@@ -487,7 +501,9 @@ function prodForm(p) {
     '<div class="opt"><div>⭐ Favorit<small>Wird auch in der Ruhezeit gemeldet</small></div><input type="checkbox" id="f_fav"' + (p.fav ? " checked" : "") + '></div>' +
     '<div class="opt"><div>⏰ Lauter Alarm<small>Klingelt wie ein Wecker, auch auf dem Sperrbildschirm</small></div><input type="checkbox" id="f_loud"' + (p.loud ? " checked" : "") + '></div>' +
     '<div class="opt"><div>🛒 Checkout-Assistent<small>Bei Restock/Zielpreis: legt in den Warenkorb, geht zur Kasse und markiert „Kaufen“. Den letzten Tipp machst du.</small></div><input type="checkbox" id="f_co"' + (p.co ? " checked" : "") + '></div>' +
-    '<label class="l">Checkout nur bis Gesamtbetrag inkl. Versand (€)</label><input id="f_coMax" inputmode="decimal" value="' + (p.coMax > 0 ? String(p.coMax).replace(".", ",") : "") + '" placeholder="leer = Zielpreis + 15 €">' +
+    '<div class="opt"><div>🤖 Auto-Kauf<small>Kauft automatisch im Hintergrund, sobald lieferbar – nur bis zum Limit unten, nur einmal. Vorher im Shop-Browser anmelden!</small></div><input type="checkbox" id="f_autoBuy"' + (p.autoBuy ? " checked" : "") + '></div>' +
+    (p.autoBuyDone ? '<p class="h">✅ Auto-Kauf ist erledigt/gestoppt' + (p.buyMsg ? ": " + esc(p.buyMsg) : "") + ' <button class="btn small light" id="f_rearm" type="button">Wieder scharf schalten</button></p>' : "") +
+    '<label class="l">Kaufen/Checkout nur bis Gesamtbetrag inkl. Versand (€)</label><input id="f_coMax" inputmode="decimal" value="' + (p.coMax > 0 ? String(p.coMax).replace(".", ",") : "") + '" placeholder="leer = Zielpreis + 15 €">' +
     '<label class="l">Variante (optional)</label><input id="f_variant" value="' + esc(p.variant || "") + '" placeholder="z. B. 2 TB, schwarz, 44">' +
     '<div id="f_varlist"></div>' +
     '<div id="f_amz"' + (isAmz(p.url || "") ? "" : " hidden") + '><div class="sub">Amazon</div>' +
@@ -501,6 +517,15 @@ function prodForm(p) {
     '<label class="l">Abruf</label><select id="f_mode">' + modes.map(function (x) { return '<option value="' + x[0] + '"' + ((p.mode || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select>' +
     '<p class="h">„Immer Browser“ hilft bei Shops, die ihre Seite erst per JavaScript aufbauen.</p></div>';
 }
+function autoBuyOk() {
+  var on = $("f_autoBuy") && $("f_autoBuy").checked;
+  if (!on) return true;
+  if (!(num($("f_coMax").value) > 0)) { toast("Für Auto-Kauf bitte ein Limit (Gesamtbetrag inkl. Versand) eintragen", true); return false; }
+  if (load("fd_autobuy_ok", false)) return true;
+  var ok = confirm("Auto-Kauf: Fox Dealz bestellt dann selbstständig in deinem Shop-Konto mit deiner hinterlegten Zahlungsart, sobald das Produkt lieferbar ist und der Gesamtbetrag unter " + $("f_coMax").value + " € liegt. Einmal pro Produkt. Liest die App einen Preis falsch, kann trotzdem etwas Falsches bestellt werden. Einverstanden?");
+  if (ok) store("fd_autobuy_ok", true);
+  return ok;
+}
 function readForm(p) {
   p.name = $("f_name").value.trim();
   p.target = num($("f_target").value);
@@ -513,6 +538,7 @@ function readForm(p) {
   p.mode = $("f_mode").value;
   p.loud = $("f_loud").checked;
   p.co = $("f_co").checked;
+  p.autoBuy = $("f_autoBuy").checked;
   p.coMax = num($("f_coMax").value);
   p.variant = $("f_variant").value.trim();
   p.amzOnly = $("f_amzOnly").checked;
@@ -557,6 +583,7 @@ function addProduct(text) {
     var u = cleanUrl(firstUrl($("f_url").value) || $("f_url").value.trim());
     if (!/^https?:\/\//.test(u)) { toast("Link fehlt", true); return; }
     if (S.products.some(function (p) { return p.url === u; })) { toast("Dieses Produkt wird schon überwacht", true); return; }
+    if (!autoBuyOk()) return;
     var p = readForm({ id: uid(), url: u, on: true, added: Date.now() });
     if (info && info.ok) {
       p.fresh = true; p.img = info.img || ""; p.price = info.price; p.avail = info.avail; p.currency = info.currency; p.lastCheck = Date.now(); p.lastOk = Date.now(); p.hist = [[Date.now(), info.price, info.avail]];
@@ -591,9 +618,11 @@ function editProduct(p) {
       $("f_save").onclick = function () {
         var u = cleanUrl($("f_url").value.trim());
         if (u !== p.url) { p.url = u; p.hist = []; p.price = -1; p.avail = "?"; p.log = []; p.fresh = true; }
+        if (!autoBuyOk()) return;
         readForm(p); p.on = $("f_on").checked; saveProducts(); closeSheet(); toast("Gespeichert");
       };
       $("f_hist").onclick = function () { showHistory(p); };
+      if ($("f_rearm")) $("f_rearm").onclick = function () { call("resetAutoBuy", { id: p.id }).then(function () { p.autoBuyDone = 0; p.buyMsg = ""; toast("Auto-Kauf wieder scharf 🤖"); refresh(); closeSheet(); }).catch(function (e) { toast(e.message, true); }); };
       $("f_buy").onclick = function () { editStock(null, { name: p.name, shop: shopName(p.url), ek: p.price > 0 ? p.price : "", url: p.url }); };
       $("f_inapp").onclick = function () { call("openInApp", { url: p.url }); };
       $("f_del").onclick = function () { if (!confirm("„" + (p.name || p.url) + "“ löschen?")) return; S.products = S.products.filter(function (x) { return x.id !== p.id; }); saveProducts(); closeSheet(); };

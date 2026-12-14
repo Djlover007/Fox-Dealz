@@ -77,9 +77,20 @@
     st.textContent = "@keyframes foxpulse{0%,100%{box-shadow:0 0 0 4px #ffd23f,0 0 0 10px rgba(255,210,63,.35)}50%{box-shadow:0 0 0 6px #ffd23f,0 0 0 18px rgba(255,210,63,.15)}}[data-foxfinal]{animation:foxpulse 1s infinite!important;outline:3px solid #f05a28!important;outline-offset:2px!important;position:relative;z-index:2147483000}";
     document.head.appendChild(st);
   }
+  function inFrames(list) {
+    var fr = document.querySelectorAll("iframe");
+    for (var i = 0; i < fr.length; i++) {
+      try {
+        var d = fr[i].contentDocument;
+        if (!d) continue;
+        for (var j = 0; j < list.length; j++) { var e = d.querySelector(list[j]); if (e && !e.disabled) return e; }
+      } catch (e) {}
+    }
+    return null;
+  }
   function finalButton(cfg) {
     var shop = SHOPS[cfg.shop] || SHOPS.generic;
-    var el = firstSel(shop.final);
+    var el = firstSel(shop.final) || inFrames(shop.final);
     if (el) return el;
     var els = clickables();
     for (var i = 0; i < els.length; i++) {
@@ -108,12 +119,32 @@
         var shop = SHOPS[cfg.shop] || SHOPS.generic;
         var url = location.href;
 
+        // 0) Nach dem Kauf: Bestätigung erkennen
+        if (cfg.ordered) {
+          var body = String(document.body ? document.body.innerText : "").slice(0, 30000);
+          if (/vielen dank|danke für (ihre|deine) bestellung|bestellung (ist )?(eingegangen|aufgegeben|bestätigt|abgeschlossen)|bestellung wurde|order placed|thank you for your order|bestellbestätigung|grazie, ordine effettuato|merci, votre commande/i.test(body)) return { state: "confirmed", msg: "Bestellung bestätigt" };
+          var b0 = blocked();
+          if (b0) return { state: "abort", msg: "Nach dem Kauf-Klick: " + b0 };
+          return { state: "working", msg: "Warte auf Bestellbestätigung …" };
+        }
+
         // 1) Am Ziel? Kauf-Knopf markieren, Preis prüfen – nie selbst klicken.
         if (cfg.stage !== "product" || cfg.shop === "generic") {
           var fin = cfg.stage === "product" ? null : finalButton(cfg);
           if (fin) {
             var t = total();
             if (cfg.max > 0 && t > cfg.max + 0.009) return { state: "abort", total: t, msg: "Gesamtbetrag " + t.toFixed(2).replace(".", ",") + " € liegt über deinem Limit von " + cfg.max.toFixed(2).replace(".", ",") + " € – NICHT kaufen!" };
+            if (cfg.auto) {
+              if (!(cfg.max > 0)) return { state: "abort", total: t, msg: "Auto-Kauf braucht ein Preislimit" };
+              if (!(t > 0)) return { state: "abort", total: t, msg: "Gesamtbetrag nicht lesbar – Auto-Kauf abgebrochen" };
+              if (!fin.getAttribute("data-foxbuy")) {
+                fin.setAttribute("data-foxbuy", "1");
+                try { fin.scrollIntoView({ block: "center" }); } catch (e) {}
+                fin.click();
+                return { state: "ordered", total: t, msg: "Kauf-Knopf gedrückt (" + t.toFixed(2).replace(".", ",") + " €)" };
+              }
+              return { state: "working", total: t, msg: "Warte auf Bestellbestätigung …" };
+            }
             highlight(fin);
             return { state: "final", total: t, msg: (t > 0 ? "Gesamt " + t.toFixed(2).replace(".", ",") + " € – " : "⚠️ Gesamtbetrag nicht erkannt, Preis genau prüfen! ") + "Bitte prüfen und selbst auf „" + txt(fin) + "“ tippen" };
           }
@@ -121,12 +152,14 @@
 
         // 2) Hindernisse, die du selbst lösen musst
         var b = blocked();
-        if (b) return { state: "wait", msg: b };
+        if (b) return { state: cfg.auto ? "abort" : "wait", msg: b };
 
         // 3) Schritte
         if (cfg.stage === "amzadd") {
-          if (/\/cart|\/gp\/huc|smart-wagon|\/gp\/cart/.test(url)) return { state: "working", stage: "cart", msg: "Im Warenkorb" };
-          var add = firstSel(["input[name='add']", "input[value='Weiter']", "input[value='Continue']", "#a-autoid-0 input", "form[action*='cart/add'] input[type=submit]"]) || byText(/^weiter$|^continue$|^fortfahren$/i);
+          var onAdd = /aws\/cart\/add/.test(url);
+          if (!onAdd && /\/cart|\/gp\/huc|smart-wagon|\/gp\/cart/.test(url)) return { state: "working", stage: "cart", msg: "Im Warenkorb" };
+          var add = firstSel(["input[name='add']", "form[action*='cart/add'] input[type=submit]", "form[action*='cart/add'] button", "input[value='Weiter']", "input[value='Continue']", "#a-autoid-0 input"]) || byText(/^weiter$|^continue$|^fortfahren$|in den einkaufswagen|add to cart/i);
+          if (!add) { var hid = document.querySelector("form[action*='cart/add'] input[name='add'], input[name='add']"); if (hid) add = hid; }
           if (add && !recently(add)) { click(add); return { state: "working", stage: "cart", msg: "In den Einkaufswagen gelegt" }; }
           var f = document.querySelector("form[action*='cart/add']");
           if (f && !f.getAttribute("data-foxco")) { f.setAttribute("data-foxco", "1"); f.submit(); return { state: "working", stage: "cart", msg: "In den Einkaufswagen gelegt" }; }
@@ -135,6 +168,10 @@
 
         if (cfg.stage === "product") {
           if (soldOut()) return { state: "wait", msg: "Seite zeigt „nicht verfügbar“ – warte auf Lager …", reload: true };
+          if (cfg.buyNow) {
+            var bn = firstSel(["#buy-now-button", "input[name='submit.buy-now']"]);
+            if (bn && !recently(bn)) { click(bn); return { state: "working", stage: "checkout", msg: "Sofortkauf geöffnet" }; }
+          }
           var a2c = firstSel(shop.add) || byText(ADD);
           if (a2c && !recently(a2c)) { click(a2c); return { state: "working", stage: "added", msg: "In den Warenkorb gelegt" }; }
           return { state: "working", msg: "Suche „In den Warenkorb“ …" };
@@ -157,7 +194,7 @@
         if (cfg.stage === "checkout") {
           var nx = byText(NEXT, FINAL);
           if (nx && !recently(nx)) { click(nx); return { state: "working", msg: "Weiter: " + txt(nx) }; }
-          return { state: "wait", msg: "Bitte Adresse/Zahlungsart prüfen und auf „Weiter“ tippen" };
+          return { state: cfg.auto ? "working" : "wait", msg: "Bitte Adresse/Zahlungsart prüfen und auf „Weiter“ tippen" };
         }
         return { state: "working", msg: "…" };
       } catch (e) {

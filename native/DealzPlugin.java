@@ -561,4 +561,29 @@ public class DealzPlugin extends Plugin {
             call.reject(e.getMessage());
         }
     }
+
+    /** Auto-Kauf für ein Produkt wieder scharf schalten. */
+    @PluginMethod
+    public void resetAutoBuy(PluginCall call) {
+        String id = call.getString("id", "");
+        try {
+            synchronized (Checker.LOCK_SAVE) {
+                JSONArray list = Checker.arr(getContext(), "products");
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.optJSONObject(i);
+                    if (p != null && id.equals(p.optString("id"))) {
+                        p.remove("autoBuyDone");
+                        p.remove("autoBuyFails");
+                        p.remove("buyMsg");
+                        p.remove("buyStart");
+                        list.put(i, p);
+                    }
+                }
+                Checker.put(getContext(), "products", list);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
 }
