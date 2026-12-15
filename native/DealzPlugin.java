@@ -597,4 +597,226 @@ public class DealzPlugin extends Plugin {
             call.reject(e.getMessage());
         }
     }
+
+    // ---------------- Anmelde-Check & Probelauf ----------------
+
+    @PluginMethod
+    public void checkLogins(PluginCall call) {
+        new Thread(() -> {
+            try {
+                JSONArray hosts = call.getArray("hosts");
+                if (hosts != null && hosts.length() > 0) {
+                    for (int i = 0; i < hosts.length(); i++) Checker.checkLogin(getContext(), hosts.getString(i));
+                } else Checker.loginRoutine(getContext(), true);
+                resolveJson(call, Checker.obj(getContext(), "logins"));
+            } catch (Exception e) {
+                call.reject(e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Probelauf: je Eintrag bis zum Kauf-Knopf (kauft nie). Läuft nacheinander im Hintergrund. */
+    @PluginMethod
+    public void probeShops(PluginCall call) {
+        try {
+            JSONArray list = call.getArray("list");
+            if (list == null || list.length() == 0) {
+                call.reject("Keine Produkte zum Testen");
+                return;
+            }
+            Checker.prefs(getContext()).edit().putBoolean("probing", true).apply();
+            probeNext(list, 0);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    private void probeNext(JSONArray list, int i) {
+        android.content.Context c = getContext();
+        if (i >= list.length()) {
+            Checker.prefs(c).edit().putBoolean("probing", false).apply();
+            Checker.changed();
+            Checker.notifyHit(c, "🧪 Probelauf fertig", "Ergebnis in Fox Dealz › ⚙️ › Shops prüfen", "", false, Checker.settings(c));
+            return;
+        }
+        JSONObject it = list.optJSONObject(i);
+        String url = it.optString("url"), host = ShopParser.host(url);
+        Checker.checkLogin(c, host);
+        AutoBuyer.start(c, "probe-" + host, it.optString("name", host), url, it.optDouble("max", 0), "", true, (ok, msg, stage, snap) -> {
+            synchronized (Checker.LOCK_SAVE) {
+                JSONObject all = Checker.obj(c, "probes");
+                try {
+                    all.put(host, new JSONObject().put("ok", ok).put("msg", msg).put("stage", stage).put("snap", snap == null ? "" : snap)
+                        .put("t", System.currentTimeMillis()).put("name", it.optString("name", host)).put("url", url));
+                } catch (Exception ignored) {
+                }
+                Checker.put(c, "probes", all);
+            }
+            Checker.changed();
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> probeNext(list, i + 1), 2000);
+        });
+    }
+
+    /** Schnappschuss (Bild oder Seite) als Daten-URL bzw. Text lesen. */
+    @PluginMethod
+    public void readSnap(PluginCall call) {
+        try {
+            File f = new File(call.getString("path", ""));
+            if (!f.exists() || !f.getCanonicalPath().startsWith(getContext().getCacheDir().getCanonicalPath())) {
+                call.reject("Schnappschuss nicht mehr vorhanden");
+                return;
+            }
+            byte[] b = new byte[(int) f.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                int off = 0, n;
+                while (off < b.length && (n = in.read(b, off, b.length - off)) > 0) off += n;
+            }
+            JSObject r = new JSObject();
+            if (f.getName().endsWith(".jpg")) r.put("img", "data:image/jpeg;base64," + android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP));
+            else r.put("html", true);
+            r.put("path", f.getAbsolutePath());
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    /** Datei aus dem Cache teilen (z. B. Schnappschuss an Claude schicken). */
+    @PluginMethod
+    public void sharePath(PluginCall call) {
+        try {
+            File f = new File(call.getString("path", ""));
+            if (!f.exists()) {
+                call.reject("Datei fehlt");
+                return;
+            }
+            shareFileObj(f, f.getName().endsWith(".jpg") ? "image/jpeg" : "text/html", call.getString("text", "Fox Dealz"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    private void shareFileObj(File f, String mime, String text) {
+        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+        Intent sh = new Intent(Intent.ACTION_SEND);
+        sh.setType(mime);
+        sh.putExtra(Intent.EXTRA_STREAM, uri);
+        sh.putExtra(Intent.EXTRA_TEXT, text);
+        sh.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent ch = Intent.createChooser(sh, "Teilen");
+        ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        getContext().startActivity(ch);
+    }
+
+    // ---------------- Dateien: Sicherung ----------------
+
+    /** Text als Datei teilen (z. B. Sicherung nach Google Drive). */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        try {
+            File dir = new File(getContext().getCacheDir(), "share");
+            dir.mkdirs();
+            File f = new File(dir, call.getString("name", "FoxDealz.json").replaceAll("[^A-Za-z0-9._ -]", "_"));
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(call.getString("text", "").getBytes("UTF-8"));
+            }
+            shareFileObj(f, call.getString("mime", "application/json"), call.getString("name", "Fox Dealz"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
+    }
+
+    /** Text in „Downloads/FoxDealz“ speichern. */
+    @PluginMethod
+    public void saveDownload(PluginCall call) {
+        String name = call.getString("name", "FoxDealz.json").replaceAll("[^A-Za-z0-9._ -]", "_");
+        byte[] data;
+        try {
+            data = call.getString("text", "").getBytes("UTF-8");
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+            return;
+        }
+        try {
+            String where;
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json");
+                v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/FoxDealz");
+                v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                android.content.ContentResolver cr = getContext().getContentResolver();
+                Uri u = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new Exception("Speichern nicht möglich");
+                try (java.io.OutputStream os = cr.openOutputStream(u)) {
+                    os.write(data);
+                }
+                v.clear();
+                v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                cr.update(u, v, null, null);
+                where = "Downloads/FoxDealz/" + name;
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(null), "Sicherungen");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(data);
+                }
+                where = f.getAbsolutePath();
+            }
+            JSObject r = new JSObject();
+            r.put("where", where);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Sicherung fehlgeschlagen: " + e.getMessage());
+        }
+    }
+
+    // ---------------- Barcode ----------------
+
+    @PluginMethod
+    public void scanBarcode(PluginCall call) {
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions opts = new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_13, com.google.mlkit.vision.barcode.common.Barcode.FORMAT_EAN_8,
+                    com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_A, com.google.mlkit.vision.barcode.common.Barcode.FORMAT_UPC_E,
+                    com.google.mlkit.vision.barcode.common.Barcode.FORMAT_CODE_128, com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom().build();
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(getActivity(), opts).startScan()
+                .addOnSuccessListener(b -> {
+                    JSObject r = new JSObject();
+                    r.put("code", b.getRawValue());
+                    call.resolve(r);
+                })
+                .addOnCanceledListener(() -> call.reject("Abgebrochen"))
+                .addOnFailureListener(e -> call.reject("Scanner: " + e.getMessage()));
+        } catch (Throwable e) {
+            call.reject("Scanner nicht verfügbar: " + e.getMessage());
+        }
+    }
+
+    /** EAN → Produkt bei Amazon finden (erster Treffer). */
+    @PluginMethod
+    public void findByEan(PluginCall call) {
+        String code = call.getString("code", "").replaceAll("[^0-9A-Za-z]", "");
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try {
+                Fetcher.Page pg = Fetcher.http("https://www.amazon.de/s?k=" + code, true);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("data-asin=\"([A-Z0-9]{10})\"[\\s\\S]{0,4000}?<h2[^>]*>([\\s\\S]*?)</h2>").matcher(pg.body);
+                if (m.find()) {
+                    r.put("url", "https://www.amazon.de/dp/" + m.group(1));
+                    r.put("name", ShopParser.clean(m.group(2)));
+                }
+                r.put("code", code);
+                call.resolve(r);
+            } catch (Exception e) {
+                r.put("code", code);
+                call.resolve(r);
+            }
+        }).start();
+    }
 }

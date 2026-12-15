@@ -39,8 +39,8 @@ public class Checker {
     static final Object LOCK_SAVE = new Object();
     /** Werte, die die Überwachung misst (die App überschreibt sie beim Speichern nicht). */
     public static final String[] MEASURED = { "price", "currency", "avail", "rawAvail", "lastCheck", "lastOk", "error", "hist", "how", "fails", "lastAlert", "log", "note",
-        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast", "coLast", "autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart" };
-    static final java.util.Set<String> KEEP = new java.util.HashSet<>(java.util.Arrays.asList("autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart"));
+        "seller", "shipper", "variantFound", "eu_p", "euBest", "euBestP", "euLast", "whPrice", "whCond", "whSeller", "whLast", "coLast", "autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart", "buySnap", "idPrice", "idUrl", "idLast", "dropWarm" };
+    static final java.util.Set<String> KEEP = new java.util.HashSet<>(java.util.Arrays.asList("autoBuyDone", "autoBuyFails", "buyMsg", "buyLast", "buyStart", "buySnap"));
 
     /** Wird aufgerufen, wenn sich Daten geändert haben (App aktualisiert dann die Anzeige). */
     public static volatile Runnable onChange;
@@ -119,6 +119,9 @@ public class Checker {
             o.put("status", status);
             o.put("lastRun", prefs(c).getLong("lastRun", 0));
             o.put("service", MonitorService.isOn);
+            o.put("logins", obj(c, "logins"));
+            o.put("probes", obj(c, "probes"));
+            o.put("probing", prefs(c).getBoolean("probing", false));
         } catch (Exception ignored) {
         }
         return o;
@@ -165,6 +168,20 @@ public class Checker {
                     if (onlyId != null && !onlyId.equals(p.optString("id"))) continue;
                     if (onlyId == null && !p.optBoolean("on", true)) continue;
                     long every = p.optInt("every", 0) > 0 ? p.optInt("every") * 60_000L : prodEvery;
+                    boolean drop = inDrop(p, now);
+                    if (drop) {
+                        every = Math.max(10, p.optInt("dropSec", 15)) * 1000L;
+                        if (p.optLong("dropWarm", 0) != p.optLong("dropAt", 0)) {
+                            // Vorwärmen: Anmeldung beim Shop prüfen, bevor es losgeht
+                            p.put("dropWarm", p.optLong("dropAt", 0));
+                            try {
+                                JSONObject lg = checkLogin(c, ShopParser.host(p.optString("url")));
+                                if ("out".equals(lg.optString("s")) && (p.optBoolean("autoBuy", false) || p.optBoolean("co", false)))
+                                    notifyAlarm(c, "Drop gleich – nicht angemeldet!", ShopParser.host(p.optString("url")) + ": bitte im Shop-Browser anmelden", p.optString("url"), false, -1);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
                     if (!force && now - p.optLong("lastCheck", 0) < every - 15_000) continue;
                     status = "Prüfe " + shortName(p);
                     changed();
@@ -189,6 +206,7 @@ public class Checker {
                     changed();
                 }
                 prefs(c).edit().putLong("lastRun", System.currentTimeMillis()).apply();
+                if (onlyId == null) loginRoutine(c, false);
             } catch (Exception e) {
                 status = "Fehler: " + e.getMessage();
             } finally {
@@ -447,8 +465,11 @@ public class Checker {
                 }
             }
 
-            if (amazon && p.optBoolean("eu", false)) euCompare(c, p, s);
-            if (amazon && p.optBoolean("wh", false)) warehouse(c, p, s);
+            if (!inDrop(p, now)) {
+                if (amazon && p.optBoolean("eu", false)) euCompare(c, p, s);
+                if (amazon && p.optBoolean("wh", false)) warehouse(c, p, s);
+                if (s.optBoolean("idealo", true) && now - p.optLong("idLast", 0) > 6 * 3600_000L) idealo(p);
+            }
         } catch (Exception e) {
             try {
                 p.put("error", "Fehler: " + e.getMessage());
@@ -456,6 +477,129 @@ public class Checker {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    // ---------------- Drop-Modus ----------------
+
+    public static boolean inDrop(JSONObject p, long now) {
+        long at = p.optLong("dropAt", 0);
+        if (at <= 0 || !p.optBoolean("on", true)) return false;
+        return now >= at - 5 * 60_000L && now <= at + Math.max(5, p.optInt("dropLen", 30)) * 60_000L;
+    }
+
+    public static boolean anyDrop(Context c) {
+        JSONArray list = arr(c, "products");
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.optJSONObject(i);
+            if (p != null && inDrop(p, now)) return true;
+        }
+        return false;
+    }
+
+    // ---------------- idealo ----------------
+
+    static void idealo(JSONObject p) {
+        try {
+            p.put("idLast", System.currentTimeMillis());
+            String name = p.optString("name").replaceAll("[|\\[\\]()]", " ").trim();
+            if (name.length() < 4) return;
+            if (name.length() > 70) name = name.substring(0, 70);
+            String url = "https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q=" + java.net.URLEncoder.encode(name, "UTF-8");
+            Fetcher.Page pg = Fetcher.http(url, true);
+            String html = pg.body;
+            int i = html.indexOf("/preisvergleich/OffersOfProduct/");
+            if (i < 0) {
+                p.put("idPrice", -1);
+                p.put("idUrl", url);
+                return;
+            }
+            String link = ShopParser.first(html.substring(Math.max(0, i - 10)), "(/preisvergleich/OffersOfProduct/[^\"'\\s>]+)");
+            String area = html.substring(i, Math.min(html.length(), i + 4000)).replaceAll("<[^>]+>", " ");
+            double v = ShopParser.price(ShopParser.first(area, "(\\d{1,3}(?:\\.\\d{3})*,\\d{2})\\s*€"));
+            p.put("idPrice", v);
+            p.put("idUrl", link.isEmpty() ? url : "https://www.idealo.de" + link);
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ---------------- Anmelde-Check ----------------
+
+    static String accountUrl(String host) {
+        if (host.startsWith("amazon.")) return "https://www." + host + "/gp/css/homepage.html";
+        if (host.equals("mediamarkt.de")) return "https://www.mediamarkt.de/de/myaccount";
+        if (host.equals("saturn.de")) return "https://www.saturn.de/de/myaccount";
+        if (host.equals("otto.de")) return "https://www.otto.de/user/";
+        if (host.endsWith("playstation.com")) return "https://direct.playstation.com/de-de/my-account";
+        return null;
+    }
+
+    /** Prüft, ob du beim Shop noch angemeldet bist: s = ok / out / ? */
+    public static JSONObject checkLogin(Context c, String host) {
+        JSONObject r = new JSONObject();
+        try {
+            r.put("t", System.currentTimeMillis());
+            String acc = accountUrl(host);
+            if (acc == null) return r.put("s", "?").put("msg", "Für diesen Shop gibt es keinen Anmelde-Check");
+            Fetcher.Page pg = Fetcher.http(acc, host.startsWith("amazon."));
+            String fin = (pg.url == null ? "" : pg.url).toLowerCase(Locale.ROOT);
+            String low = pg.body == null ? "" : pg.body.toLowerCase(Locale.ROOT);
+            boolean loginPage = fin.contains("/ap/signin") || fin.contains("/login") || fin.contains("/signin") || fin.contains("/anmelden") || fin.contains("account.sony.com")
+                || fin.contains("/auth") || fin.contains("/sso") || low.contains("type=\"password\"") || low.contains("type='password'");
+            if (pg.code == 0 || pg.code >= 400 || ShopParser.looksBlocked(low)) r.put("s", "?").put("msg", pg.error != null ? pg.error : "Shop hat die Prüfung blockiert");
+            else if (loginPage) r.put("s", "out").put("msg", "Nicht angemeldet");
+            else r.put("s", "ok").put("msg", "Angemeldet");
+            r.put("url", acc);
+        } catch (Exception e) {
+            try {
+                r.put("s", "?").put("msg", e.getMessage());
+            } catch (Exception ignored) {
+            }
+        }
+        synchronized (LOCK_SAVE) {
+            JSONObject all = obj(c, "logins");
+            try {
+                JSONObject old = all.optJSONObject(host);
+                if (old != null && old.has("warned")) r.put("warned", old.optLong("warned"));
+                all.put(host, r);
+            } catch (Exception ignored) {
+            }
+            put(c, "logins", all);
+        }
+        return r;
+    }
+
+    /** Shops, bei denen Auto-Kauf oder Checkout eingeschaltet ist. */
+    public static Set<String> buyHosts(Context c) {
+        Set<String> hosts = new HashSet<>();
+        JSONArray list = arr(c, "products");
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.optJSONObject(i);
+            if (p != null && p.optBoolean("on", true) && (p.optBoolean("autoBuy", false) || p.optBoolean("co", false))) hosts.add(ShopParser.host(p.optString("url")));
+        }
+        return hosts;
+    }
+
+    /** Alle 6 Stunden (oder sofort mit force) prüfen und bei Abmeldung warnen. */
+    public static JSONObject loginRoutine(Context c, boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && now - prefs(c).getLong("loginLast", 0) < 6 * 3600_000L) return obj(c, "logins");
+        prefs(c).edit().putLong("loginLast", now).apply();
+        for (String h : buyHosts(c)) {
+            JSONObject r = checkLogin(c, h);
+            if ("out".equals(r.optString("s")) && (force || now - r.optLong("warned", 0) > 20 * 3600_000L)) {
+                notifyHit(c, "🔑 Bei " + h + " abgemeldet", "Auto-Kauf/Checkout klappt so nicht. Bitte im Shop-Browser neu anmelden.", accountUrl(h), false, settings(c));
+                synchronized (LOCK_SAVE) {
+                    JSONObject all = obj(c, "logins");
+                    try {
+                        all.getJSONObject(h).put("warned", now);
+                    } catch (Exception ignored) {
+                    }
+                    put(c, "logins", all);
+                }
+            }
+        }
+        return obj(c, "logins");
     }
 
     static final String[] EU = { "amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.nl" };

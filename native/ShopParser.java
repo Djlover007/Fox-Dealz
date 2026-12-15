@@ -415,7 +415,7 @@ public class ShopParser {
         return "?";
     }
 
-    static boolean looksBlocked(String low) {
+    public static boolean looksBlocked(String low) {
         return low.contains("validatecaptcha") || low.contains("api-services-support@amazon") || low.contains("cf-chl-") || low.contains("challenge-platform")
             || low.contains("access denied") && low.length() < 20000 || low.contains("px-captcha") || low.contains("captcha-delivery.com") || low.contains("_incapsula_");
     }

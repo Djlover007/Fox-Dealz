@@ -449,8 +449,17 @@ function renderWarns() {
   if (FD && ST.battery === false && (S.settings.bg || "work") !== "off") w.push('<div class="warn"><span>🔋 Android darf die Überwachung schlafen legen. Für zuverlässige Alarme Akku-Optimierung ausschalten.</span><button id="w_b">Ändern</button></div>');
   var anyLoud = S.products.some(function (p) { return p.loud; }) || S.keywords.some(function (k) { return k.loud; }) || S.feeds.some(function (f) { return f.loud; });
   if (FD && anyLoud && ST.fullScreen === false) w.push('<div class="warn"><span>⏰ Für den lauten Alarm im Vollbild braucht Fox Dealz die Erlaubnis „Vollbild-Benachrichtigungen“.</span><button id="w_f">Erlauben</button></div>');
+  var outs = Object.keys(S.logins || {}).filter(function (h) { return S.logins[h].s === "out" && buyHostsJs().indexOf(h) >= 0; });
+  if (FD && outs.length) w.push('<div class="warn"><span>🔑 Abgemeldet bei ' + esc(outs.join(", ")) + ' – Auto-Kauf/Checkout klappt so nicht.</span><button id="w_l">Anmelden</button></div>');
+  var drops = S.products.filter(function (p) { return p.dropAt > 0 && p.dropAt + (p.dropLen || 30) * 60000 > Date.now(); });
+  if (FD && drops.length && (S.settings.bg || "work") !== "service") w.push('<div class="warn"><span>⏱️ Drop-Modus geplant – dafür muss die Überwachung auf „Dauerhaft“ stehen.</span><button id="w_d">Umstellen</button></div>');
+  var ku = kuStatus();
+  if (ku.warn) w.push('<div class="warn"><span>📊 ' + esc(ku.warn) + '</span><button id="w_k">Lager</button></div>');
   if (!FD) w.push('<div class="warn"><span>Vorschau im Browser – Überwachung läuft nur in der Android-App.</span></div>');
   $("warns").innerHTML = w.join("");
+  if ($("w_l")) $("w_l").onclick = shopsSheet;
+  if ($("w_d")) $("w_d").onclick = function () { S.settings.bg = "service"; saveSettings().then(function () { toast("Dauerüberwachung an"); status(); }); };
+  if ($("w_k")) $("w_k").onclick = function () { go("stock"); };
   if ($("w_n")) $("w_n").onclick = function () { call("askNotifications").then(function (r) { ST = r; renderWarns(); }); };
   if ($("w_f")) $("w_f").onclick = function () { call("askFullScreen").then(function () { setTimeout(status, 1500); }); };
   if ($("w_b")) $("w_b").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
@@ -478,6 +487,7 @@ function prodCard(p) {
   if (p.eu) flags.push("EU-Vergleich");
   if (p.wh) flags.push("Warehouse");
   if (p.loud) flags.push("⏰ laut");
+  if (p.dropAt > 0 && p.dropAt + (p.dropLen || 30) * 60000 > Date.now()) flags.push(inDropJs(p) ? "⏱️ DROP LÄUFT (alle " + (p.dropSec || 15) + " s)" : "⏱️ Drop " + new Date(p.dropAt).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
   if (p.co) flags.push("🛒 Checkout" + (p.coMax > 0 ? " bis " + money(p.coMax) : ""));
   if (p.autoBuy) flags.push(p.autoBuyDone ? "🤖 Auto-Kauf erledigt" : "🤖 AUTO-KAUF bis " + money(p.coMax));
   var hit = p.target > 0 && p.price > 0 && p.price <= p.target && p.avail !== "out";
@@ -489,7 +499,8 @@ function prodCard(p) {
     '<div class="pr">' + (p.price > 0 ? money(p.price) : "–") + '<small>' + (p.on === false ? "pausiert" : "geprüft " + ago(p.lastCheck)) + '</small></div>' +
     (p.error ? '<div class="meta e">⚠️ ' + esc(p.error) + '</div>' : "") +
     (p.note ? '<div class="meta e">ℹ️ ' + esc(p.note) + '</div>' : "") +
-    (p.buyMsg ? '<div class="meta"><b>' + esc(p.buyMsg) + '</b> · ' + ago(p.buyLast) + '</div>' : "") +
+    (p.buyMsg ? '<div class="meta"><b>' + esc(p.buyMsg) + '</b> · ' + ago(p.buyLast) + (p.buySnap ? ' · <a href="#" data-snap="' + p.id + '">📸 ansehen</a>' : "") + '</div>' : "") +
+    (p.idPrice > 0 ? '<div class="meta">🔎 idealo ab <a href="#" data-ido="' + p.id + '"><b>' + money(p.idPrice) + "</b></a>" + (p.price > 0 && p.idPrice < p.price - 0.5 ? ' <span class="neg">(günstiger!)</span>' : "") + "</div>" : "") +
     (isAmz(p.url) && p.seller ? '<div class="meta">Verkauf: ' + esc(p.seller) + (p.shipper && p.shipper !== p.seller ? " · Versand: " + esc(p.shipper) : "") + '</div>' : "") +
     (p.eu && p.euBestP > 0 ? '<div class="meta">🇪🇺 Günstigstes Land: <b>' + esc(euName(p.euBest)) + " " + money(p.euBestP) + '</b></div>' : "") +
     (p.wh && p.whPrice > 0 ? '<div class="meta">♻️ Gebraucht ab <b>' + money(p.whPrice) + "</b> " + esc(p.whCond || "") + '</div>' : "") +
@@ -503,6 +514,8 @@ function bindProd(box) {
   bind(box, "[data-e]", function (b) { editProduct(findP(b.dataset.e)); });
   bind(box, "[data-fav]", function (b) { var p = findP(b.dataset.fav); p.fav = !p.fav; saveProducts(); });
   bind(box, "[data-chk]", function (b) { checkOne(b.dataset.chk); });
+  bind(box, "[data-snap]", function (b, e) { e.preventDefault(); showSnap(findP(b.dataset.snap).buySnap, findP(b.dataset.snap).buyMsg); });
+  bind(box, "[data-ido]", function (b, e) { e.preventDefault(); open(findP(b.dataset.ido).idUrl); });
   bind(box, "[data-co]", function (b) { startCheckout(findP(b.dataset.co)); });
   bind(box, ".card[data-id]", function (b) { showHistory(findP(b.dataset.id)); });
 }
@@ -552,6 +565,10 @@ function prodForm(p) {
     '<div class="opt"><div>🤖 Auto-Kauf<small>Kauft automatisch im Hintergrund, sobald lieferbar – nur bis zum Limit unten, nur einmal. Vorher im Shop-Browser anmelden!</small></div><input type="checkbox" id="f_autoBuy"' + (p.autoBuy ? " checked" : "") + '></div>' +
     (p.autoBuyDone ? '<p class="h">✅ Auto-Kauf ist erledigt/gestoppt' + (p.buyMsg ? ": " + esc(p.buyMsg) : "") + ' <button class="btn small light" id="f_rearm" type="button">Wieder scharf schalten</button></p>' : "") +
     '<label class="l">Kaufen/Checkout nur bis Gesamtbetrag inkl. Versand (€)</label><input id="f_coMax" inputmode="decimal" value="' + (p.coMax > 0 ? String(p.coMax).replace(".", ",") : "") + '" placeholder="leer = Zielpreis + 15 €">' +
+    '<div class="sub">⏱️ Drop-Modus</div><p class="h">Für angekündigte Drops: 5 Min. vorher bis zum Ende alle paar Sekunden prüfen, Anmeldung vorher checken.</p>' +
+    '<label class="l">Drop-Zeit</label><input id="f_dropAt" type="datetime-local" value="' + (p.dropAt > 0 ? localDT(p.dropAt) : "") + '">' +
+    '<div class="two"><div><label class="l">Prüfen alle</label><select id="f_dropSec">' + [[10, "10 Sek."], [15, "15 Sek."], [30, "30 Sek."], [60, "1 Min."]].map(function (x) { return '<option value="' + x[0] + '"' + ((p.dropSec || 15) == x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select></div>' +
+    '<div><label class="l">Dauer danach</label><select id="f_dropLen">' + [[15, "15 Min."], [30, "30 Min."], [60, "1 Std."], [120, "2 Std."], [240, "4 Std."]].map(function (x) { return '<option value="' + x[0] + '"' + ((p.dropLen || 30) == x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select></div></div>' +
     '<label class="l">Variante (optional)</label><input id="f_variant" value="' + esc(p.variant || "") + '" placeholder="z. B. 2 TB, schwarz, 44">' +
     '<div id="f_varlist"></div>' +
     '<div id="f_amz"' + (isAmz(p.url || "") ? "" : " hidden") + '><div class="sub">Amazon</div>' +
@@ -565,6 +582,9 @@ function prodForm(p) {
     '<label class="l">Abruf</label><select id="f_mode">' + modes.map(function (x) { return '<option value="' + x[0] + '"' + ((p.mode || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select>' +
     '<p class="h">„Immer Browser“ hilft bei Shops, die ihre Seite erst per JavaScript aufbauen.</p></div>';
 }
+function localDT(t) { var d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+function inDropJs(p) { return p.dropAt > 0 && Date.now() >= p.dropAt - 300000 && Date.now() <= p.dropAt + (p.dropLen || 30) * 60000; }
+function buyHostsJs() { var h = []; S.products.forEach(function (p) { if (p.on !== false && (p.autoBuy || p.co)) { var x = host(p.url); if (h.indexOf(x) < 0) h.push(x); } }); return h; }
 function autoBuyOk() {
   var on = $("f_autoBuy") && $("f_autoBuy").checked;
   if (!on) return true;
@@ -586,6 +606,9 @@ function readForm(p) {
   p.mode = $("f_mode").value;
   p.loud = $("f_loud").checked;
   p.co = $("f_co").checked;
+  p.dropAt = $("f_dropAt").value ? new Date($("f_dropAt").value).getTime() : 0;
+  p.dropSec = parseInt($("f_dropSec").value, 10) || 15;
+  p.dropLen = parseInt($("f_dropLen").value, 10) || 30;
   p.autoBuy = $("f_autoBuy").checked;
   p.coMax = num($("f_coMax").value);
   p.variant = $("f_variant").value.trim();
@@ -603,10 +626,11 @@ function addProduct(text) {
   var info = null;
   openSheet("Produkt überwachen",
     '<div class="form"><label class="l">Link zum Produkt</label><div class="two"><input id="f_url" type="url" placeholder="https://…" value="' + esc(url) + '" style="flex:3"><button class="btn small" id="f_paste" style="margin-top:6px">📋</button></div>' +
-    '<button class="btn light" id="f_test">🔍 Seite prüfen</button><div id="f_prev"></div></div>' + prodForm({}) +
+    '<div class="two"><button class="btn light" id="f_test">🔍 Seite prüfen</button><button class="btn light" id="f_scan">📷 Barcode</button></div><div id="f_prev"></div></div>' + prodForm({}) +
     '<button class="btn" id="f_save">Überwachen</button>', function () {
       $("f_paste").onclick = function () { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { var u = firstUrl(t) || t.trim(); $("f_url").value = u; test(); }).catch(function () { toast("Einfügen nicht erlaubt – lange ins Feld tippen", true); }); };
       $("f_test").onclick = test;
+      $("f_scan").onclick = function () { scanEan(function (r) { if (r.url) { $("f_url").value = r.url; if (r.name && !$("f_name").value) $("f_name").value = r.name; test(); } else toast("Kein Produkt zu " + r.code + " bei Amazon gefunden – Link bitte selbst einfügen", true); }); };
       $("f_url").oninput = function () { $("f_amz").hidden = !isAmz($("f_url").value); };
       $("f_save").onclick = save;
       if (url) test();
@@ -842,11 +866,13 @@ function showHistory(p) {
     '<div class="form">' + (rows.length ? rows.slice(0, 60).map(function (h) { return '<div class="hrow"><span>' + dateStr(h[0]) + '</span><span><span class="pill ' + h[2] + '">' + availTxt(h[2]) + "</span> <b>" + money(h[1]) + "</b></span></div>"; }).join("") : '<p class="h">Noch kein Verlauf.</p>') + '</div>' +
     euTable(p) + logHtml(p) +
     '<div class="two"><button class="btn" id="hh_o">Öffnen</button><button class="btn light" id="hh_e">✏️ Bearbeiten</button></div>' +
+    (p.buySnap ? '<button class="btn light" id="hh_snap">📸 Letzten Abbruch ansehen</button>' : "") +
     '<button class="btn light" id="hh_co">🛒 Checkout testen</button><p class="note" style="margin-top:6px">Läuft bis zur Bestellübersicht und markiert den Kauf-Knopf – kauft nicht selbst.</p>' +
     '<button class="btn light" id="hh_dbg">🧪 Seite an Claude schicken</button><p class="note" style="margin-top:6px">Wenn Preis oder Lager falsch erkannt werden: Seite als Datei teilen und mir in den Chat schicken.</p>', function () {
       $("hh_o").onclick = function () { open(p.url); };
       $("hh_dbg").onclick = function () { debugPage(p.url, p.mode, p); };
       $("hh_co").onclick = function () { startCheckout(p); };
+      if ($("hh_snap")) $("hh_snap").onclick = function () { showSnap(p.buySnap, p.buyMsg); };
       $("hh_e").onclick = function () { editProduct(p); };
       bind($("sheetbody"), "[data-eu]", function (b) { open(b.dataset.eu); });
     });
@@ -912,6 +938,27 @@ function photoOp(mode, id, data) { return idb().then(function (db) { return new 
 function shrink(file) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { var im = new Image(); im.onload = function () { var m = 1500, w = im.width, h = im.height, k = Math.min(1, m / Math.max(w, h)); var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.75)); }; im.onerror = rej; im.src = fr.result; }; fr.onerror = rej; fr.readAsDataURL(file); }); }
 function saveLager() { store("fd_lager", LAGER); render(); }
 function profitOf(x) { return x.status === "verkauft" ? (num(x.vk) - num(x.ek)) * (num(x.qty) || 1) - num(x.fees) - num(x.ship) : 0; }
+var KU_NOW = 100000, KU_PREV = 25000;
+function kuRevenue(year) {
+  var sum = 0;
+  LAGER.forEach(function (x) { if (x.status === "verkauft" && String(x.soldDate || x.date).indexOf(String(year)) === 0) sum += num(x.vk) * (num(x.qty) || 1); });
+  var extra = load("fd_ku_extra", {});
+  return sum + num(extra[year] || 0);
+}
+function kuStatus() {
+  var y = new Date().getFullYear(), cur = kuRevenue(y), prev = kuRevenue(y - 1), r = { y: y, cur: cur, prev: prev, warn: "" };
+  if (cur >= KU_NOW * 0.8) r.warn = "Umsatz " + y + ": " + money(cur) + " – nahe an der Kleinunternehmer-Grenze von " + money(KU_NOW) + "!";
+  else if (cur > KU_PREV * 0.8) r.warn = "Umsatz " + y + ": " + money(cur) + " – liegt das Jahr über " + money(KU_PREV) + ", fällt die Kleinunternehmer-Regel im nächsten Jahr weg.";
+  return r;
+}
+function kuSheet() {
+  var y = new Date().getFullYear(), extra = load("fd_ku_extra", {});
+  openSheet("Kleinunternehmer-Grenze", '<p class="pagesub">Seit 2025 gilt: Umsatz im Vorjahr höchstens ' + money(KU_PREV) + ' und im laufenden Jahr höchstens ' + money(KU_NOW) + '. Gezählt wird dein gesamter Umsatz – trag Umsätze außerhalb von Fox Dealz hier dazu ein. Ob die Regel für dich gilt, klärt dein Steuerberater.</p>' +
+    '<div class="form"><label class="l">Weitere Umsätze ' + y + ' (€)</label><input id="ku_c" inputmode="decimal" value="' + (extra[y] ? String(extra[y]).replace(".", ",") : "") + '"><label class="l">Weitere Umsätze ' + (y - 1) + ' (€)</label><input id="ku_p" inputmode="decimal" value="' + (extra[y - 1] ? String(extra[y - 1]).replace(".", ",") : "") + '"></div><button class="btn" id="ku_s">Speichern</button>', function () {
+      $("ku_s").onclick = function () { extra[y] = num($("ku_c").value); extra[y - 1] = num($("ku_p").value); store("fd_ku_extra", extra); closeSheet(); render(); };
+    });
+}
+
 function renderStock() {
   var spent = 0, stockVal = 0, stockN = 0, rev = 0, prof = 0;
   LAGER.forEach(function (x) {
@@ -920,7 +967,11 @@ function renderStock() {
     if (x.status === "bestellt" || x.status === "da") { stockVal += num(x.ek) * q; stockN += q; }
     if (x.status === "verkauft") { rev += num(x.vk) * q; prof += profitOf(x); }
   });
-  $("stocktiles").innerHTML = '<div><small>Im Lager</small><b>' + stockN + ' Stk.</b></div><div><small>Lagerwert (EK)</small><b>' + money(stockVal) + '</b></div><div><small>Umsatz</small><b>' + money(rev) + '</b></div><div><small>Gewinn</small><b class="' + (prof >= 0 ? "pos" : "neg") + '">' + money(prof) + "</b></div>";
+  var ku = kuStatus(), pc = Math.min(100, ku.cur / KU_NOW * 100);
+  var kuHtml = '<div style="grid-column:1/-1" id="ku_tile"><small>Umsatz ' + ku.y + ' · Kleinunternehmer-Grenze</small><b class="' + (ku.warn ? "neg" : "") + '">' + money(ku.cur) + ' <small style="font-weight:600">von ' + money(KU_NOW) + ' · Vorjahr ' + money(ku.prev) + ' (Grenze ' + money(KU_PREV) + ')</small></b>' +
+    '<div style="height:8px;border-radius:6px;background:var(--chip);margin-top:6px;overflow:hidden"><div style="height:100%;width:' + pc.toFixed(1) + '%;background:' + (pc >= 80 ? "var(--bad)" : "var(--ok)") + '"></div></div></div>';
+  $("stocktiles").innerHTML = kuHtml + '<div><small>Im Lager</small><b>' + stockN + ' Stk.</b></div><div><small>Lagerwert (EK)</small><b>' + money(stockVal) + '</b></div><div><small>Umsatz</small><b>' + money(rev) + '</b></div><div><small>Gewinn</small><b class="' + (prof >= 0 ? "pos" : "neg") + '">' + money(prof) + "</b></div>";
+  setTimeout(function () { if ($("ku_tile")) $("ku_tile").onclick = kuSheet; }, 0);
   chips("stockfilter", [["lager", "Offen"], ["verkauft", "Verkauft"], ["alle", "Alle (" + LAGER.length + ")"], ["pdf", "📄 Bericht"], ["csv", "⤴ CSV"]], stockFilter, function (v) { if (v === "csv") { exportCsv(); return; } if (v === "pdf") { reportSheet(); return; } stockFilter = v; });
   var list = LAGER.filter(function (x) { return stockFilter === "alle" || (stockFilter === "verkauft" ? x.status === "verkauft" || x.status === "retour" : x.status === "bestellt" || x.status === "da"); });
   list.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
@@ -955,6 +1006,7 @@ function editStock(x, pre) {
     '<label class="l">Käufer (für die Rechnung)</label><input id="l_buyer" value="' + esc(x.buyer || "") + '" placeholder="Name, optional">' +
     '<p class="h" id="l_calc"></p></div>' +
     '<button class="btn" id="l_save">Speichern</button>' +
+    '<div class="two"><button class="btn light" id="l_ad">✍️ Anzeigentext</button><button class="btn light" id="l_scan">📷 Barcode</button></div>' +
     (isNew ? "" : '<button class="btn light" id="l_inv"' + (x.status === "verkauft" ? "" : " hidden") + '>🧾 Rechnung in Fox Rechnung</button><button class="btn light" id="l_del" style="color:var(--bad)">🗑 Löschen</button>'), function () {
       var st = x.status, feesTouched = x.fees !== "" && x.fees != null && x.fees !== 0;
       function showPh(src) { $("l_ph").innerHTML = src ? '<img class="thumb" src="' + src + '"><button class="btn light small" id="l_phdel" style="margin-top:6px">Foto entfernen</button>' : '<p class="h">Noch kein Foto.</p>'; if ($("l_phdel")) $("l_phdel").onclick = function () { newPhoto = null; delPhoto = true; showPh(null); }; }
@@ -992,6 +1044,8 @@ function editStock(x, pre) {
         saveLager(); closeSheet(); toast("📦 Gespeichert");
         if (isNew && page !== "stock") go("stock");
       };
+      $("l_ad").onclick = function () { read(); adText(x); };
+      $("l_scan").onclick = function () { scanEan(function (r) { if (r.name) $("l_name").value = r.name; else toast("Nichts gefunden zu " + r.code, true); x.ean = r.code; }); };
       if ($("l_inv")) $("l_inv").onclick = function () { read(); saveLager(); toRechnung(x); };
       if ($("l_del")) $("l_del").onclick = function () { if (!confirm("Eintrag löschen?")) return; if (x.photo) photoOp("del", x.id).catch(function () {}); LAGER = LAGER.filter(function (y) { return y.id !== x.id; }); saveLager(); closeSheet(); };
     });
@@ -1071,7 +1125,9 @@ function openSettings() {
     '<div class="two"><div class="form" style="margin-top:8px"><label class="l">Von</label><input id="o_qf" type="time" value="' + esc(s.quietFrom || "22:00") + '"></div><div class="form" style="margin-top:8px"><label class="l">Bis</label><input id="o_qt" type="time" value="' + esc(s.quietTo || "07:00") + '"></div></div>' +
     '<div class="form"><label class="l">Discord-Webhook (optional)</label><input id="o_dc" value="' + esc(s.discord || "") + '" placeholder="https://discord.com/api/webhooks/…"><p class="h">Treffer zusätzlich in deinen Discord-Kanal schicken.</p></div>' +
     '<button class="btn" id="o_save">Speichern</button>' +
+    '<div class="opt"><div>🔎 idealo-Preisvergleich<small>Alle 6 Std. den günstigsten Preis bei idealo zeigen</small></div><input type="checkbox" id="o_ido"' + (s.idealo !== false ? " checked" : "") + '></div>' +
     '<h2>Werkzeuge</h2>' +
+    '<button class="btn" id="o_shops">🔑 Shops & Anmeldungen · Probelauf</button>' +
     '<button class="btn light" id="o_test">🔔 Test-Benachrichtigung</button>' +
     '<button class="btn light" id="o_dctest">💬 Discord testen</button>' +
     '<button class="btn light" id="o_alarm">⏰ Lauten Alarm testen</button>' +
@@ -1090,7 +1146,7 @@ function openSettings() {
         $("o_amzrow").hidden = !r.amazonApp;
       });
       $("o_save").onclick = function () {
-        S.settings = Object.assign({}, s, { quietOn: $("o_quiet").checked, quietFrom: $("o_qf").value || "22:00", quietTo: $("o_qt").value || "07:00", bg: bg, prodMin: +$("o_pm").value, feedMin: +$("o_fm").value, sound: $("o_sound").checked, browserFallback: $("o_bf").checked, browser: $("o_br").value, amazonApp: $("o_amz").checked, discord: $("o_dc").value.trim() });
+        S.settings = Object.assign({}, s, { idealo: $("o_ido").checked, quietOn: $("o_quiet").checked, quietFrom: $("o_qf").value || "22:00", quietTo: $("o_qt").value || "07:00", bg: bg, prodMin: +$("o_pm").value, feedMin: +$("o_fm").value, sound: $("o_sound").checked, browserFallback: $("o_bf").checked, browser: $("o_br").value, amazonApp: $("o_amz").checked, discord: $("o_dc").value.trim() });
         saveSettings().then(function () { toast("Gespeichert"); status(); });
         if (bg !== "off") call("askNotifications").catch(function () {});
         closeSheet();
@@ -1100,6 +1156,7 @@ function openSettings() {
       $("o_alarm").onclick = function () { call("askNotifications").then(function () { return call("testAlarm"); }).then(function (r) { toast(r.shown ? "Alarm läuft – tippe auf Stopp" : "Benachrichtigungen sind blockiert", !r.shown); }).catch(function (e) { toast(e.message, true); }); };
       $("o_full").onclick = function () { call("askFullScreen"); };
       $("o_fees").onclick = editFees;
+      $("o_shops").onclick = shopsSheet;
       $("o_bat").onclick = function () { call("askBattery").then(function () { setTimeout(status, 1500); }); };
       $("o_shop").onclick = function () { var u = prompt("Welche Seite öffnen?", "https://www.amazon.de"); if (u) call("openInApp", { url: u }); };
       $("o_exp").onclick = exportAll;
@@ -1108,23 +1165,114 @@ function openSettings() {
       $("o_updb").onclick = function () { open("https://github.com/" + REPO + "/releases/latest/download/Fox-Dealz.apk"); };
     });
 }
+function backupData(withPhotos) {
+  var d = { app: "fox-dealz", v: 2, t: Date.now(), products: S.products, feeds: S.feeds, keywords: S.keywords, settings: S.settings, lager: LAGER, fees: FEES, ku: load("fd_ku_extra", {}), photos: {} };
+  if (!withPhotos) return Promise.resolve(d);
+  return Promise.all(LAGER.filter(function (x) { return x.photo; }).map(function (x) { return photoOp("get", x.id).then(function (p) { if (p) d.photos[x.id] = p; }).catch(function () {}); })).then(function () { return d; });
+}
+function backupName() { return "FoxDealz-Sicherung-" + new Date().toISOString().slice(0, 10) + ".json"; }
 function exportAll() {
-  var data = JSON.stringify({ app: "fox-dealz", v: 1, products: S.products, feeds: S.feeds, keywords: S.keywords, settings: S.settings, lager: LAGER, fees: FEES });
-  if (FD) call("shareText", { text: data, title: "Fox Dealz Sicherung" }); else toast("Nur in der App");
+  openSheet("Sichern", '<p class="pagesub">Sichert Produkte, Suchbegriffe, Quellen, Einstellungen, Lager und Belegfotos in einer Datei.</p>' +
+    '<button class="btn" id="b_dl">💾 In „Downloads/FoxDealz“ speichern</button><button class="btn light" id="b_sh">☁️ Teilen (z. B. Google Drive)</button>' +
+    '<div class="opt"><div>Wöchentlich automatisch sichern<small>In „Downloads/FoxDealz“, wenn du die App öffnest</small></div><input type="checkbox" id="b_auto"' + (load("fd_autobackup", true) ? " checked" : "") + '></div>' +
+    '<p class="note">Letzte Sicherung: ' + ago(load("fd_lastbackup", 0)) + '</p>', function () {
+      $("b_auto").onchange = function () { store("fd_autobackup", $("b_auto").checked); };
+      $("b_dl").onclick = function () { toast("Sichere …"); backupData(true).then(function (d) { return call("saveDownload", { name: backupName(), text: JSON.stringify(d) }); }).then(function (r) { store("fd_lastbackup", Date.now()); toast("Gesichert: " + r.where); closeSheet(); }).catch(function (e) { toast(e.message, true); }); };
+      $("b_sh").onclick = function () { backupData(true).then(function (d) { return call("shareFile", { name: backupName(), text: JSON.stringify(d), mime: "application/json" }); }).then(function () { store("fd_lastbackup", Date.now()); }).catch(function (e) { toast(e.message, true); }); };
+    });
+}
+function autoBackup() {
+  if (!FD || !load("fd_autobackup", true)) return;
+  if (Date.now() - load("fd_lastbackup", 0) < 7 * 86400000) return;
+  if (!S.products.length && !LAGER.length) return;
+  backupData(true).then(function (d) { return call("saveDownload", { name: backupName(), text: JSON.stringify(d) }); }).then(function () { store("fd_lastbackup", Date.now()); }).catch(function () {});
+}
+function restore(d) {
+  if (!d || d.app !== "fox-dealz") throw new Error("Das ist keine Fox-Dealz-Sicherung");
+  S.products = (d.products || []).map(function (p) { p.fresh = true; return p; }); S.keywords = d.keywords || []; S.feeds = d.feeds || S.feeds; LAGER = d.lager || [];
+  if (d.fees) { FEES = d.fees; store("fd_fees", FEES); }
+  if (d.ku) store("fd_ku_extra", d.ku);
+  store("fd_lager", LAGER);
+  var ph = d.photos || {};
+  Object.keys(ph).forEach(function (id) { photoOp("put", id, ph[id]).catch(function () {}); });
+  return Promise.all([saveProducts(), saveKeywords(), saveFeeds()]).then(function () { if (d.settings) { S.settings = d.settings; return saveSettings(); } }).then(function () { toast("Wiederhergestellt ✅ (" + Object.keys(ph).length + " Fotos)"); refresh(); });
 }
 function importAll() {
-  openSheet("Wiederherstellen", '<div class="form"><label class="l">Sicherung hier einfügen</label><textarea id="i_txt" placeholder="{&quot;app&quot;:&quot;fox-dealz&quot;…}"></textarea><p class="h">Ersetzt Produkte, Suchbegriffe, Quellen und Lager.</p></div><button class="btn" id="i_go">Wiederherstellen</button>', function () {
-    $("i_go").onclick = function () {
-      try {
-        var d = JSON.parse($("i_txt").value);
-        if (d.app !== "fox-dealz") throw new Error("Das ist keine Fox-Dealz-Sicherung");
-        S.products = (d.products || []).map(function (p) { p.fresh = true; return p; }); S.keywords = d.keywords || []; S.feeds = d.feeds || S.feeds; LAGER = d.lager || []; if (d.fees) { FEES = d.fees; store("fd_fees", FEES); }
-        store("fd_lager", LAGER);
-        Promise.all([saveProducts(), saveKeywords(), saveFeeds()]).then(function () { if (d.settings) { S.settings = d.settings; return saveSettings(); } }).then(function () { toast("Wiederhergestellt ✅"); refresh(); });
-        closeSheet();
-      } catch (e) { toast(e.message, true); }
-    };
+  openSheet("Wiederherstellen", '<div class="form"><label class="btn light" style="text-align:center;margin-top:0">📂 Sicherungsdatei wählen<input id="i_file" type="file" accept=".json,application/json,text/plain" hidden></label>' +
+    '<label class="l">… oder Text einfügen</label><textarea id="i_txt" placeholder="{&quot;app&quot;:&quot;fox-dealz&quot;…}"></textarea><p class="h">Ersetzt Produkte, Suchbegriffe, Quellen, Lager und Fotos.</p></div><button class="btn" id="i_go">Wiederherstellen</button>', function () {
+    $("i_file").onchange = function (e) { var f = e.target.files && e.target.files[0]; if (!f) return; var fr = new FileReader(); fr.onload = function () { try { restore(JSON.parse(fr.result)); closeSheet(); } catch (er) { toast(er.message, true); } }; fr.readAsText(f); };
+    $("i_go").onclick = function () { try { restore(JSON.parse($("i_txt").value)); closeSheet(); } catch (e) { toast(e.message, true); } };
   });
+}
+
+/* ---------------- Schnappschuss, Shops, Barcode, Anzeigentext ---------------- */
+function showSnap(path, msg) {
+  if (!path) return;
+  call("readSnap", { path: path }).then(function (r) {
+    openSheet("Abbruch-Schnappschuss", '<p class="pagesub">' + esc(msg || "") + '</p>' + (r.img ? '<img class="thumb" style="max-height:none" src="' + r.img + '">' : '<p class="pagesub">Kein Bild möglich – die Seite liegt als Datei bei.</p>') +
+      '<button class="btn" id="sn_sh">💬 An Claude schicken</button>', function () {
+        $("sn_sh").onclick = function () { call("sharePath", { path: path, text: "Fox Dealz Auto-Kauf abgebrochen: " + (msg || "") }); };
+      });
+  }).catch(function (e) { toast(e.message, true); });
+}
+function shopsSheet() {
+  var lg = S.logins || {}, pr = S.probes || {}, hosts = buyHostsJs();
+  Object.keys(lg).forEach(function (h) { if (hosts.indexOf(h) < 0) hosts.push(h); });
+  var acc = function (h) { if (/^amazon\./.test(h)) return "https://www." + h + "/gp/css/homepage.html"; if (h === "mediamarkt.de" || h === "saturn.de") return "https://www." + h + "/de/myaccount"; if (h === "otto.de") return "https://www.otto.de/user/"; if (/playstation\.com$/.test(h)) return "https://direct.playstation.com/de-de/"; return "https://" + h; };
+  openSheet("Shops & Anmeldungen",
+    '<p class="pagesub">Für Auto-Kauf und Checkout musst du in jedem Shop angemeldet sein. Fox Dealz prüft das alle 6 Stunden und vor jedem Drop.</p>' +
+    (hosts.length ? hosts.map(function (h) {
+      var l = lg[h] || {}, p = pr[h];
+      var st = l.s === "ok" ? '<span class="pill in">angemeldet</span>' : l.s === "out" ? '<span class="pill out">abgemeldet</span>' : '<span class="pill">' + (l.t ? "unklar" : "ungeprüft") + "</span>";
+      return '<div class="form"><b>' + esc(h) + '</b> ' + st + (l.t ? ' <small style="color:var(--muted)">' + ago(l.t) + "</small>" : "") + (l.s === "?" && l.msg ? '<p class="h">' + esc(l.msg) + "</p>" : "") +
+        (p ? '<p class="h">' + (p.ok ? "✅" : "⚠️") + " Probelauf " + ago(p.t) + ": " + esc(p.msg) + (p.snap ? ' · <a href="#" data-ps="' + esc(h) + '">📸 ansehen</a>' : "") + "</p>" : "") +
+        '<div class="two"><button class="btn light small" data-li="' + esc(h) + '">🌐 Anmelden</button><button class="btn light small" data-cart="' + esc(h) + '">🛒 Warenkorb</button></div></div>';
+    }).join("") : '<div class="empty">Noch kein Produkt mit Checkout oder Auto-Kauf.</div>') +
+    '<button class="btn" id="sh_chk">🔑 Anmeldungen jetzt prüfen</button>' +
+    '<button class="btn light" id="sh_probe"' + (S.probing ? " disabled" : "") + '>' + (S.probing ? "⏳ Probelauf läuft …" : "🧪 Probelauf: alle Shops bis zur Kasse") + '</button>' +
+    '<p class="note">Der Probelauf kauft nichts. Außer bei Amazon legt er das Produkt aber in den Warenkorb – danach dort wieder rausnehmen (🛒 Warenkorb), sonst kauft Auto-Kauf es doppelt mit.</p>', function (b) {
+      bind(b, "[data-li]", function (x) { call("openInApp", { url: acc(x.dataset.li) }); });
+      bind(b, "[data-cart]", function (x) { var h = x.dataset.cart; call("openInApp", { url: /^amazon\./.test(h) ? "https://www." + h + "/gp/cart/view.html" : h === "otto.de" ? "https://www.otto.de/order/basket" : /playstation/.test(h) ? "https://direct.playstation.com/de-de/cart" : "https://www." + h + "/de/checkout" }); });
+      bind(b, "[data-ps]", function (x, e) { e.preventDefault(); var p = pr[x.dataset.ps]; showSnap(p.snap, p.msg); });
+      $("sh_chk").onclick = function () { $("sh_chk").textContent = "⏳ Prüfe …"; call("checkLogins", { hosts: hosts }, 120000).then(function (r) { S.logins = r; shopsSheet(); }).catch(function (e) { toast(e.message, true); }); };
+      $("sh_probe").onclick = function () {
+        var seen = {}, list = [];
+        S.products.forEach(function (p) { var h = host(p.url); if ((p.autoBuy || p.co) && !seen[h]) { seen[h] = 1; list.push({ url: p.url, name: p.name || h, max: p.coMax || 0 }); } });
+        if (!list.length) { toast("Erst bei einem Produkt Checkout oder Auto-Kauf einschalten", true); return; }
+        call("probeShops", { list: list }).then(function () { S.probing = true; toast("🧪 Probelauf gestartet – dauert ca. 1 Min. pro Shop"); closeSheet(); }).catch(function (e) { toast(e.message, true); });
+      };
+    });
+}
+function scanEan(done) {
+  if (!FD) { toast("Nur in der App", true); return; }
+  call("scanBarcode").then(function (r) {
+    toast("Suche " + r.code + " …");
+    return call("findByEan", { code: r.code }, 40000);
+  }).then(done).catch(function (e) { if (!/Abgebrochen/.test(e.message)) toast(e.message, true); });
+}
+function adText(x) {
+  var conds = ["Neu & originalverpackt", "Neu, geöffnet", "Wie neu", "Sehr gut", "Gebraucht – gut"];
+  openSheet("Anzeigentext", '<div class="form"><label class="l">Zustand</label><select id="a_c">' + conds.map(function (c) { return "<option>" + c + "</option>"; }).join("") + '</select>' +
+    '<label class="l">Verkauf als</label><div class="seg" id="a_k"><button data-v="privat" class="on">Privat</button><button data-v="ku">Kleinunternehmer</button></div>' +
+    '<div class="two"><div><label class="l">Preis (€)</label><input id="a_p" inputmode="decimal" value="' + (num(x.vk) ? String(num(x.vk)).replace(".", ",") : "") + '"></div><div><label class="l">Versand (€)</label><input id="a_s" inputmode="decimal" value="' + (num(x.ship) ? String(num(x.ship)).replace(".", ",") : "") + '"></div></div>' +
+    '<label class="l">Extra (Lieferumfang, Rechnung, Garantie …)</label><input id="a_x" placeholder="z. B. mit Rechnung, 2 Jahre Herstellergarantie"></div>' +
+    '<div class="form"><label class="l">Titel</label><input id="a_t"><label class="l">Text</label><textarea id="a_out" style="min-height:220px"></textarea></div>' +
+    '<div class="two"><button class="btn" id="a_cp">📋 Kopieren</button><button class="btn light" id="a_sh">Teilen</button></div>', function () {
+      var kind = "privat";
+      function gen() {
+        var c = $("a_c").value, pr = num($("a_p").value), sh = num($("a_s").value), ex = $("a_x").value.trim();
+        $("a_t").value = (x.name + " – " + c).slice(0, 80);
+        var t = x.name + "\n\nZustand: " + c + (ex ? "\n" + ex : "") + (x.date ? "\nGekauft: " + new Date(x.date).toLocaleDateString("de-DE", { month: "long", year: "numeric" }) + (x.shop ? " bei " + x.shop : "") : "") +
+          "\n\n" + (pr ? "Preis: " + money(pr) + "\n" : "") + (sh ? "Versand: " + money(sh) + " (versichert)\n" : "Versand oder Abholung möglich.\n") + "Nichtraucherhaushalt.\n\n" +
+          (kind === "privat" ? "Privatverkauf – keine Garantie, keine Rücknahme, Gewährleistung ausgeschlossen." : "Gemäß § 19 UStG wird keine Umsatzsteuer ausgewiesen (Kleinunternehmer). Es gelten die gesetzlichen Gewährleistungsrechte.");
+        $("a_out").value = t;
+      }
+      bind($("a_k"), "button", function (b) { kind = b.dataset.v; [].forEach.call($("a_k").children, function (c) { c.classList.toggle("on", c === b); }); gen(); });
+      ["a_c", "a_p", "a_s", "a_x"].forEach(function (id) { $(id).oninput = gen; $(id).onchange = gen; });
+      gen();
+      $("a_cp").onclick = function () { var v = $("a_t").value + "\n\n" + $("a_out").value; if (navigator.clipboard) navigator.clipboard.writeText(v).then(function () { toast("Kopiert ✅"); }, function () { toast("Kopieren nicht erlaubt", true); }); };
+      $("a_sh").onclick = function () { call("shareText", { text: $("a_t").value + "\n\n" + $("a_out").value, title: "Anzeigentext" }); };
+    });
 }
 
 /* ---------------- Update ---------------- */
@@ -1323,7 +1471,7 @@ if (FD) {
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { refresh(); status(); } });
   setInterval(function () { if (!document.hidden) refresh(); }, 20000);
 }
-refresh().then(status);
+refresh().then(status).then(function () { setTimeout(autoBackup, 4000); });
 checkUpdate(false);
 setTimeout(function () { var s = $("splash"); s.style.opacity = 0; setTimeout(function () { s.remove(); }, 500); }, 1100);
 go("home");

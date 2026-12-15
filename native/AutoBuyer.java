@@ -2,6 +2,10 @@ package de.fox.dealz;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.view.View;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.CookieManager;
@@ -14,6 +18,8 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.HashSet;
 import java.util.Set;
@@ -44,8 +50,24 @@ public class AutoBuyer {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    interface Stop {
+        void accept(boolean good, String[] info);
+    }
+
+    /** Ergebnis eines Probelaufs. */
+    public interface Done {
+        void done(boolean ok, String msg, String stage, String snap);
+    }
+
     public static void start(Context ctx, String id, String name, String url, double max, String img) {
+        start(ctx, id, name, url, max, img, false, null);
+    }
+
+    /**
+     * @param probe true = Probelauf: bis zum Kauf-Knopf, nie klicken, Ergebnis an cb
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    public static void start(Context ctx, String id, String name, String url, double max, String img, boolean probe, Done cb) {
         synchronized (active) {
             if (active.contains(id)) return;
             active.add(id);
@@ -68,7 +90,7 @@ public class AutoBuyer {
         final int[] ticks = { 0 };
         final String[] lastMsg = { "" };
 
-        Checker.status = "🛒 Auto-Kauf: " + name;
+        Checker.status = (probe ? "🧪 Probelauf: " : "🛒 Auto-Kauf: ") + name;
         Checker.changed();
 
         h.post(() -> {
@@ -85,7 +107,12 @@ public class AutoBuyer {
             s.setUserAgentString(Fetcher.UA_MOBILE);
             CookieManager.getInstance().setAcceptCookie(true);
             CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
-            wv.layout(0, 0, 1080, 2400);
+            try {
+                wv.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            } catch (Throwable ignored) {
+            }
+            wv.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY));
+            wv.layout(0, 0, 1080, 2200);
 
             final Runnable[] tick = new Runnable[1];
             final Runnable end = () -> {
@@ -96,18 +123,82 @@ public class AutoBuyer {
                 }
                 CookieManager.getInstance().flush();
             };
+            // Abschluss: bei Problemen Schnappschuss (Bild + Seite) sichern, dann aufräumen
+            final Stop stop = (good, info) -> {
+                // info: { msg, kind } kind = confirmed | clicked | fail | probe-ok | probe-fail
+                String kind = info[1];
+                boolean needSnap = !"confirmed".equals(kind) && !"probe-ok".equals(kind);
+                Runnable after = () -> {
+                    String snap = info.length > 2 ? info[2] : "";
+                    if (probe) {
+                        synchronized (active) {
+                            active.remove(id);
+                        }
+                        Checker.status = "";
+                        if (cb != null) cb.done("probe-ok".equals(kind), info[0], stage[0], snap);
+                    } else {
+                        finish(c, id, name, url, img, "clicked".equals(kind) || "confirmed".equals(kind), "confirmed".equals(kind), total[0], info[0], snap);
+                    }
+                    end.run();
+                };
+                if (!needSnap) {
+                    after.run();
+                    return;
+                }
+                wv.evaluateJavascript("(function(){try{return '<!--'+location.href+'-->'+document.documentElement.outerHTML}catch(e){return ''}})()", html -> {
+                    String path = "";
+                    try {
+                        File dir = new File(c.getCacheDir(), "debug");
+                        dir.mkdirs();
+                        String base = "kauf-" + id.replaceAll("[^A-Za-z0-9]", "");
+                        try {
+                            Object o = new JSONTokener(html).nextValue();
+                            try (FileOutputStream out = new FileOutputStream(new File(dir, base + ".html"))) {
+                                out.write(String.valueOf(o).getBytes("UTF-8"));
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        Bitmap bmp = Bitmap.createBitmap(1080, 2200, Bitmap.Config.ARGB_8888);
+                        Canvas cv = new Canvas(bmp);
+                        cv.drawColor(Color.WHITE);
+                        wv.draw(cv);
+                        Bitmap small = Bitmap.createScaledBitmap(bmp, 540, 1100, true);
+                        if (!blank(small)) {
+                            File f = new File(dir, base + ".jpg");
+                            try (FileOutputStream out = new FileOutputStream(f)) {
+                                small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+                            }
+                            path = f.getAbsolutePath();
+                        } else {
+                            path = new File(dir, base + ".html").getAbsolutePath();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    String[] withSnap = { info[0], info[1], path };
+                    String snap = path;
+                    if (probe) {
+                        synchronized (active) {
+                            active.remove(id);
+                        }
+                        Checker.status = "";
+                        if (cb != null) cb.done(false, info[0], stage[0], snap);
+                    } else {
+                        finish(c, id, name, url, img, "clicked".equals(kind), false, total[0], info[0], snap);
+                    }
+                    end.run();
+                });
+            };
             tick[0] = () -> {
                 if (done[0]) return;
                 long el = System.currentTimeMillis() - t0;
                 if (el > 4 * 60_000L) {
                     done[0] = true;
-                    finish(c, id, name, url, img, ordered[0], false, total[0], ordered[0] ? "Kauf-Knopf gedrückt, aber keine Bestätigung erkannt – bitte Bestellungen im Shop prüfen" : "Zeit abgelaufen (" + lastMsg[0] + ")");
-                    end.run();
+                    stop.accept(false, new String[] { ordered[0] ? "Kauf-Knopf gedrückt, aber keine Bestätigung erkannt – bitte Bestellungen im Shop prüfen" : "Zeit abgelaufen (" + lastMsg[0] + ")", ordered[0] ? "clicked" : (probe ? "probe-fail" : "fail") });
                     return;
                 }
                 String cfg;
                 try {
-                    cfg = new JSONObject().put("shop", shop).put("stage", stage[0]).put("max", max).put("cartUrl", cartUrl).put("auto", true)
+                    cfg = new JSONObject().put("shop", shop).put("stage", stage[0]).put("max", max).put("cartUrl", cartUrl).put("auto", !probe)
                         .put("buyNow", amazon).put("ordered", ordered[0]).toString();
                 } catch (Exception e) {
                     cfg = "{}";
@@ -128,8 +219,17 @@ public class AutoBuyer {
                     ticks[0]++;
                     if ("confirmed".equals(st)) {
                         done[0] = true;
-                        finish(c, id, name, url, img, true, true, total[0], "Bestellt");
-                        end.run();
+                        stop.accept(true, new String[] { "Bestellt", "confirmed" });
+                        return;
+                    }
+                    if (probe && "final".equals(st)) {
+                        done[0] = true;
+                        stop.accept(true, new String[] { "Bis zum Kauf-Knopf gekommen" + (total[0] > 0 ? " (" + Checker.money(total[0]) + ")" : ""), "probe-ok" });
+                        return;
+                    }
+                    if (probe && "wait".equals(st) && !r.optBoolean("reload", false)) {
+                        done[0] = true;
+                        stop.accept(false, new String[] { lastMsg[0], "probe-fail" });
                         return;
                     }
                     if ("ordered".equals(st)) {
@@ -139,8 +239,7 @@ public class AutoBuyer {
                     }
                     if ("abort".equals(st)) {
                         done[0] = true;
-                        finish(c, id, name, url, img, ordered[0], false, total[0], lastMsg[0]);
-                        end.run();
+                        stop.accept(false, new String[] { lastMsg[0], probe ? "probe-fail" : ordered[0] ? "clicked" : "fail" });
                         return;
                     }
                     if (r.has("nav")) {
@@ -176,7 +275,21 @@ public class AutoBuyer {
 
     static double lastMax = 0;
 
+    static boolean blank(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), first = b.getPixel(w / 2, h / 2), same = 0, n = 0;
+        for (int y = h / 10; y < h; y += h / 10)
+            for (int x = w / 10; x < w; x += w / 10) {
+                n++;
+                if (b.getPixel(x, y) == first) same++;
+            }
+        return same >= n - 1;
+    }
+
     static void finish(Context c, String id, String name, String url, String img, boolean clicked, boolean confirmed, double total, String msg) {
+        finish(c, id, name, url, img, clicked, confirmed, total, msg, "");
+    }
+
+    static void finish(Context c, String id, String name, String url, String img, boolean clicked, boolean confirmed, double total, String msg, String snap) {
         synchronized (active) {
             active.remove(id);
         }
@@ -191,6 +304,7 @@ public class AutoBuyer {
                     long now = System.currentTimeMillis();
                     p.put("buyMsg", (confirmed ? "✅ " : clicked ? "⚠️ " : "⛔ ") + msg + (total > 0 ? " · " + Checker.money(total) : ""));
                     p.put("buyLast", now);
+                    p.put("buySnap", snap == null ? "" : snap);
                     if (clicked) {
                         p.put("autoBuyDone", now); // nie zweimal kaufen
                     } else {

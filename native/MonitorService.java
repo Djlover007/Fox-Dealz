@@ -101,7 +101,7 @@ public class MonitorService extends Service {
                 nm.notify(ID, build());
             } catch (Exception ignored) {
             }
-            if (isOn) handler.postDelayed(this, TICK);
+            if (isOn) handler.postDelayed(this, Checker.anyDrop(MonitorService.this) ? 8_000L : TICK);
         }
     };
 
